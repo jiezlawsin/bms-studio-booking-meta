@@ -1,0 +1,19 @@
+#!/bin/sh
+# Blocks pushes (including deletes/force-pushes) that touch refs/heads/master or refs/heads/develop.
+protected_branches="^(master|develop)$"
+zero_sha="0000000000000000000000000000000000000000"
+
+while read local_ref local_sha remote_ref remote_sha; do
+  branch=$(echo "$remote_ref" | sed -E 's#^refs/heads/##')
+
+  if echo "$branch" | grep -qE "$protected_branches"; then
+    if [ "$local_sha" = "$zero_sha" ]; then
+      echo "ERROR: Deleting remote branch '$branch' is blocked by local hook." >&2
+    else
+      echo "ERROR: Pushing directly to '$branch' is blocked. Open a PR instead." >&2
+    fi
+    exit 1
+  fi
+done
+
+exit 0

@@ -1,0 +1,191 @@
+// bms-studio-booking-meta — Prisma schema.
+//
+// This app shares studio-booking's Supabase Postgres database but owns ONLY the `meta` schema.
+// DATABASE_URL ends in `schema=meta`, so Prisma never sees (and can never migrate or drop) the
+// booking app's `public` tables. Booking data is read through raw SQL in src/lib/booking-read.ts,
+// using a DB role that only has SELECT on those tables (docs/database-setup.sql).
+//
+// Migrations are hand-written SQL in prisma/migrations, generated with `npm run db:sql` and applied
+// with `prisma db execute` + `prisma migrate resolve`, the same routine as studio-booking.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum MetaPlatform {
+  messenger
+  instagram
+}
+
+enum ConversationStatus {
+  open
+  pending
+  resolved
+}
+
+enum MessageDirection {
+  inbound
+  outbound
+}
+
+/// Who produced a message. Only `staff` and `business_suite` count as human responses for SLA.
+enum MessageSender {
+  customer
+  staff           // sent from this app by a signed-in user
+  business_suite  // echo of a reply typed in Business Suite / the Instagram app
+  automated       // echo from Meta's own automations (instant reply, away message)
+}
+
+enum DeliveryStatus {
+  received
+  queued
+  sent
+  delivered
+  read
+  failed
+}
+
+enum WebhookEventStatus {
+  pending
+  processed
+  failed
+  ignored
+}
+
+/// One customer identity on one platform. Facebook and Instagram identities are never merged
+/// automatically; staff can link either to booking contact details by hand.
+model MetaContact {
+  id             String       @id @default(cuid())
+  platform       MetaPlatform
+  platformUserId String // PSID (Messenger) or IGSID (Instagram)
+  name           String?
+  username       String? // Instagram handle
+  profilePicUrl  String?
+  profileFetchedAt DateTime?
+  // Set only by staff, never guessed. Used to suggest booking matches.
+  customerEmail  String?
+  customerPhone  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  conversations Conversation[]
+
+  @@unique([platform, platformUserId])
+  @@index([customerEmail])
+  @@index([customerPhone])
+  @@map("contacts")
+}
+
+model Conversation {
+  id                    String             @id @default(cuid())
+  platform              MetaPlatform
+  contactId             String
+  status                ConversationStatus @default(open)
+  // studio-booking users.id (no FK: that table lives in another schema the app may only read)
+  assignedUserId        String?
+  unreadCount           Int                @default(0)
+  lastMessageAt         DateTime
+  lastMessagePreview    String?
+  lastCustomerMessageAt DateTime?
+  lastStaffReplyAt      DateTime?
+  // True for threads pulled in by the go-live backfill: excluded from SLA statistics.
+  isImported            Boolean            @default(false)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  contact  MetaContact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  messages Message[]
+  events   ConversationEvent[]
+
+  @@unique([platform, contactId])
+  @@index([status, lastMessageAt(sort: Desc)])
+  @@index([assignedUserId, status])
+  @@index([lastMessageAt(sort: Desc)])
+  @@map("conversations")
+}
+
+model Message {
+  id             String           @id @default(cuid())
+  conversationId String
+  // Meta's message id. Unique, so a webhook retry or our own echo never creates a duplicate.
+  mid            String?          @unique
+  direction      MessageDirection
+  sender         MessageSender
+  sentByUserId   String? // studio-booking users.id when sender = staff
+  text           String?
+  sentAt         DateTime
+  deliveryStatus DeliveryStatus   @default(received)
+  errorCode      String?
+  errorMessage   String?
+  // Meta's app_id on echoes: tells our app's sends apart from Business Suite and automations
+  appId          String?
+  // Reply-to / story reply / quick reply payloads etc., kept for display
+  metadata       Json?
+  createdAt      DateTime         @default(now())
+
+  conversation Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  attachments  MessageAttachment[]
+
+  @@index([conversationId, sentAt])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id          String   @id @default(cuid())
+  messageId   String
+  type        String // image | video | audio | file | sticker | story_mention | share | fallback ...
+  metaUrl     String? // Meta's CDN URL: expires after some time
+  storagePath String? // private bucket copy (images only)
+  mimeType    String?
+  sizeBytes   Int?
+  createdAt   DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("message_attachments")
+}
+
+/// Append-only audit trail of staff and system actions on a conversation.
+model ConversationEvent {
+  id             String   @id @default(cuid())
+  conversationId String
+  type           String // assigned | status_changed | tagged | note_added | attributed | reopened ...
+  actorUserId    String? // null = system
+  actorName      String?
+  before         Json?
+  after          Json?
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("conversation_events")
+}
+
+/// Raw webhook deliveries. Saved before processing so nothing is lost if processing fails;
+/// failed rows are the dead-letter queue and can be replayed from Integration Health.
+model WebhookEvent {
+  id            String             @id @default(cuid())
+  // Meta message id for messages/echoes; a derived key for reads, deliveries and the rest
+  dedupKey      String             @unique
+  object        String // page | instagram
+  field         String // message | echo | read | delivery | postback | referral | unknown
+  payload       Json
+  status        WebhookEventStatus @default(pending)
+  attempts      Int                @default(0)
+  nextAttemptAt DateTime?
+  lastError     String?
+  receivedAt    DateTime           @default(now())
+  processedAt   DateTime?
+
+  @@index([status, nextAttemptAt])
+  @@index([receivedAt])
+  @@map("webhook_events")
+}
