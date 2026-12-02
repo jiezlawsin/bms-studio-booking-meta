@@ -1,7 +1,7 @@
 # Handoff: ANINAG Meta integration
 
 Everything needed to continue this project from the repo alone (for example, in plain Claude Code).
-Last updated: **2 Dec 2026**, at v0.1.1.
+Last updated: **2 Dec 2026**, at v0.1.2.
 
 - Full plan and architecture: [architecture-and-plan.md](architecture-and-plan.md). It's a snapshot of
   the approved plan doc. Where the two differ, this file wins.
@@ -80,14 +80,23 @@ Task-level detail for every phase is in [architecture-and-plan.md](architecture-
 
 ## 5. Environments and setup done so far
 
-| Step | Dev Supabase project (the one in studio-booking's `.env.local`) | Prod |
+**Decision (jiez, 2 Dec 2026): dev only until development is done.** Don't set up the prod Supabase
+project or point anything at prod data yet.
+
+| Item | Dev (current) | Prod |
 | --- | --- | --- |
-| `docs/database-setup.sql` (role, schema, views) | Done | Not yet |
-| Migration `20261202000000_init_meta_inbox` | Done (run from local, then `migrate resolve`) | Not yet |
-| Local `.env.local` | Done: copied from studio-booking, DB user switched to `meta_app`, test Meta values | n/a |
-| Local end-to-end test (login, signed test webhook, Realtime, chime) | **Passed** 2 Dec 2026 | n/a |
-| Vercel project + env vars | Not yet | Not yet |
-| Meta webhook pointed at the app | Not yet | Not yet |
+| Supabase project | The one in studio-booking's local `.env.local` (`ap-northeast-1`, Tokyo). Setup SQL and migration `20261202000000_init_meta_inbox` are applied | Not set up (on purpose) |
+| Local app | `.env.local` copied from studio-booking, with the DB user switched to `meta_app`. End-to-end test passed | n/a |
+| Vercel project | `bms-meta`. Production branch is `develop`, function region is Tokyo (`hnd1`, pinned in `vercel.json`), domain **https://inbox-dev.aninagstudio.ph**. It uses the same dev DB as local | Later: production branch `master`, its own domain and the prod DB |
+| Meta app | Development mode, so only people with a role on the app reach the webhook. The Messenger webhook is verified at `https://inbox-dev.aninagstudio.ph/api/webhooks/meta`, the Page is subscribed, and a real message was received on 2 Dec 2026. The Page access token is used as `META_SYSTEM_USER_TOKEN` for now | Business Verification, a System User token and App Review are needed before customers' messages arrive |
+| Instagram | In progress | — |
+
+### Vercel / Meta lessons
+- **Env var changes only apply after a redeploy.** Tick both Production and Preview.
+- **Production auto-deploys only from the Production Branch.** Merges into another branch make preview deployments.
+- **Deployment Protection (Vercel Authentication) blocks Meta's webhook verification.** Your browser passes because it's signed in to Vercel. Keep it off for this project; the app has its own login and the webhook checks Meta's signature.
+- `/health` green checks only mean a value is present, not that it's correct.
+- **Keep the function region next to the database.** In the default US region, every query crosses the Pacific.
 
 ## 6. Routines
 
@@ -124,7 +133,7 @@ features) and adds a `CHANGELOG.md` entry. Ask the owner before committing and p
 
 ## 7. Next steps
 
-1. **Deploy to Vercel.** Create a new project from this repo and add every variable in `.env.example` with
+1. ~~Deploy to Vercel~~ (done for dev, see section 5). For prod later: create a new project from this repo and add every variable in `.env.example` with
    production values:
    - Use the `meta_app` URLs for the prod project.
    - Generate a new `NEXTAUTH_SECRET` and `CRON_SECRET`.
@@ -134,7 +143,7 @@ features) and adds a `CHANGELOG.md` entry. Ask the owner before committing and p
    - Set the System User token, `NEXTAUTH_URL` and `NEXT_PUBLIC_APP_URL`, using the Vercel domain or a subdomain such as `inbox.<domain>`.
 
    Run the setup SQL and the migration on prod before the first real webhook.
-2. **Meta webhook.** In the Meta app, under Webhooks, set the callback to `https://<domain>/api/webhooks/meta` with the
+2. **Meta webhook:** done for Messenger on dev. Next is **Instagram**: add the "Manage messaging & content on Instagram" use case, link the IG professional account, subscribe its messaging fields, allow message access in the IG app, and set `META_IG_ACCOUNT_ID`. For reference, the Messenger steps were: in the Meta app, under Webhooks, set the callback to `https://<domain>/api/webhooks/meta` with the
    verify token. Subscribe the Page to `messages`, `message_echoes`, `message_reads`,
    `message_deliveries`, `messaging_postbacks` and `messaging_referrals`, and subscribe the Instagram account to its messaging fields.
    In Development mode, only app-role users' messages arrive.

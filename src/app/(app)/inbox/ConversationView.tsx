@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, FileText, Megaphone } from "lucide-react";
 import { cn, fullTime, windowLeft } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
@@ -13,12 +13,18 @@ const SENDER_LABEL: Record<Message["sender"], string> = {
   automated: "Automated reply",
 };
 
+// Meta's attachment links expire; show a note instead of a broken image. State, not DOM edits,
+// so React keeps control of the tree.
+function ImageAttachment({ url }: { url: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <span className="text-xs italic">Photo no longer available from Meta</span>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="Customer photo" className="max-h-64 rounded-lg" onError={() => setBroken(true)} />;
+}
+
 function AttachmentView({ a }: { a: Message["attachments"][number] }) {
   const url = a.metaUrl;
-  if (a.type === "image" && url) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="Customer photo" className="max-h-64 rounded-lg" onError={(e) => ((e.target as HTMLImageElement).replaceWith(Object.assign(document.createElement("span"), { textContent: "Photo no longer available from Meta", className: "text-xs italic" })))} />;
-  }
+  if (a.type === "image" && url) return <ImageAttachment url={url} />;
   if (a.type === "video" && url) return <video src={url} controls className="max-h-64 rounded-lg" />;
   if (a.type === "audio" && url) return <audio src={url} controls />;
   const label = { file: "File", sticker: "Sticker", story_mention: "Story mention", share: "Shared post", ig_reel: "Reel", reel: "Reel" }[a.type] ?? a.type;
