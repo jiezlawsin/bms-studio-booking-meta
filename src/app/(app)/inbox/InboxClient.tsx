@@ -5,10 +5,10 @@ import { toast } from "sonner";
 import { cn, shortTime } from "@/lib/utils";
 import { useVisibleInterval } from "@/hooks/use-visible-interval";
 import { useInboxRealtime } from "./useInboxRealtime";
-import type { Detail, ListItem, Platform } from "./types";
+import type { Detail, ListItem, Platform, TagRef } from "./types";
 import { ConversationView } from "./ConversationView";
 import { ContactSidebar } from "./ContactSidebar";
-import { Avatar, PlatformBadge } from "./bits";
+import { Avatar, PlatformBadge, TagChip } from "./bits";
 
 const STATUS_TABS = [
   { key: "open", label: "Open" },
@@ -23,6 +23,8 @@ export function InboxClient() {
   const [status, setStatus] = useState<StatusTab>("open");
   const [platform, setPlatform] = useState<Platform | "">("");
   const [scope, setScope] = useState<"all" | "mine" | "unassigned">("all");
+  const [tag, setTag] = useState("");
+  const [tags, setTags] = useState<TagRef[]>([]);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ListItem[]>([]);
@@ -43,8 +45,15 @@ export function InboxClient() {
     if (scope === "mine") p.set("mine", "1");
     if (scope === "unassigned") p.set("unassigned", "1");
     if (query) p.set("q", query);
+    if (tag) p.set("tag", tag);
     return `/api/inbox/conversations?${p}`;
-  }, [status, platform, scope, query]);
+  }, [status, platform, scope, query, tag]);
+
+  useEffect(() => {
+    void fetch("/api/inbox/tags", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { tags: [] }))
+      .then((d: { tags: TagRef[] }) => setTags(d.tags));
+  }, []);
 
   const loadList = useCallback(async () => {
     const res = await fetch(listUrl, { cache: "no-store" });
@@ -129,6 +138,12 @@ export function InboxClient() {
               <option value="messenger">Messenger</option>
               <option value="instagram">Instagram</option>
             </select>
+            {tags.length > 0 && (
+              <select value={tag} onChange={(e) => setTag(e.target.value)} className="flex-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" aria-label="Tag">
+                <option value="">Any tag</option>
+                {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            )}
           </div>
         </div>
         <ul className="flex-1 overflow-y-auto">
@@ -156,7 +171,10 @@ export function InboxClient() {
                     <span className={cn("truncate text-xs", c.unreadCount > 0 ? "text-stone-800 dark:text-stone-200" : "text-stone-500")}>{c.lastMessagePreview ?? ""}</span>
                     {c.unreadCount > 0 && <span className="ml-auto rounded-full bg-orange-600 px-1.5 text-[11px] font-semibold text-white">{c.unreadCount}</span>}
                   </div>
-                  <div className="mt-1 text-[11px] text-stone-400">{c.assignedUserName ? `Assigned to ${c.assignedUserName}` : "Unassigned"}</div>
+                  <div className="mt-1 flex items-center gap-1 text-[11px] text-stone-400">
+                    <span className="truncate">{c.assignedUserName ? `Assigned to ${c.assignedUserName}` : "Unassigned"}</span>
+                    {c.tags.slice(0, 3).map((t) => <TagChip key={t.id} name={t.name} color={t.color} />)}
+                  </div>
                 </div>
               </button>
             </li>
@@ -167,7 +185,14 @@ export function InboxClient() {
       {/* Message panel */}
       <section className={cn("min-w-0 flex-1 flex-col", selectedId ? "flex" : "hidden md:flex")}>
         {selectedId ? (
-          <ConversationView detail={detail} onBack={() => setSelectedId(null)} />
+          <ConversationView
+            detail={detail}
+            onBack={() => setSelectedId(null)}
+            onChanged={() => {
+              void loadList();
+              if (selectedRef.current) void loadDetail(selectedRef.current, false);
+            }}
+          />
         ) : (
           <div className="m-auto text-sm text-stone-500">Select a conversation</div>
         )}
@@ -176,7 +201,7 @@ export function InboxClient() {
       {/* Customer sidebar */}
       {selectedId && detail && (
         <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-stone-200 dark:border-stone-800 xl:block">
-          <ContactSidebar detail={detail} />
+          <ContactSidebar detail={detail} onChanged={() => selectedRef.current && void loadDetail(selectedRef.current, false)} />
         </aside>
       )}
     </div>

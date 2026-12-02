@@ -1,6 +1,9 @@
 export type Platform = "messenger" | "instagram";
 export type Status = "open" | "pending" | "resolved";
 
+export interface TagRef { id: string; name: string; color: string }
+export interface Note { id: string; authorUserId: string; authorName: string | null; body: string; createdAt: string }
+
 export interface ListItem {
   id: string;
   platform: Platform;
@@ -13,6 +16,7 @@ export interface ListItem {
   assignedUserId: string | null;
   assignedUserName: string | null;
   contact: { id: string; name: string | null; username: string | null; profilePicUrl: string | null };
+  tags: TagRef[];
 }
 
 export interface Attachment { id: string; type: string; metaUrl: string | null; storagePath: string | null }
@@ -42,9 +46,15 @@ export interface Detail {
     isImported: boolean;
     contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; customerEmail: string | null; customerPhone: string | null };
     messages: Message[];
+    notes: Note[];
+    tags: TagRef[];
     events: { id: string; type: string; actorName: string | null; createdAt: string; before: unknown; after: unknown }[];
   };
   bookings: { id: string; referenceCode: string; status: string; packageName: string; sessionDate: string; totalAmount: string; amountPaid: string }[];
   staffNames: Record<string, string>;
+  staff: { id: string; name: string }[];
+  allTags: (TagRef & { isSystem: boolean })[];
   replyWindowEndsAt: string | null;
+  replyMode: "standard" | "human_agent" | "closed";
+  replyModeEndsAt: string | null;
 }

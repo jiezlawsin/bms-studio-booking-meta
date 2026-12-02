@@ -11,6 +11,7 @@ const Query = z.object({
   mine: z.literal("1").optional(),
   unassigned: z.literal("1").optional(),
   q: z.string().trim().max(100).optional(),
+  tag: z.string().max(40).optional(),
   cursor: z.string().datetime().optional(),
 });
 
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
     mine: !!q.mine,
     unassigned: !!q.unassigned,
     q: q.q || undefined,
+    tagId: q.tag || undefined,
     cursor: q.cursor,
   });
   return NextResponse.json(data);

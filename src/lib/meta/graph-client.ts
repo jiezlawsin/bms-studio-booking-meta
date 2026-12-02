@@ -75,7 +75,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function graphRequest<T = unknown>(path: string, opts: RequestOptions = {}): Promise<GraphResponse<T>> {
   const token = opts.token ?? metaConfig.systemUserToken();
   if (!token) throw new GraphApiError("META_SYSTEM_USER_TOKEN is not configured", 0);
-  const url = new URL(`https://graph.facebook.com/${metaConfig.graphVersion()}/${path.replace(/^\//, "")}`);
+  const url = new URL(`${metaConfig.graphBaseUrl()}/${metaConfig.graphVersion()}/${path.replace(/^\//, "")}`);
   for (const [k, v] of Object.entries(opts.params ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
 
   const maxRetries = opts.maxRetries ?? 2;

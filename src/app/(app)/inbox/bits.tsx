@@ -33,3 +33,18 @@ export const STATUS_STYLE: Record<string, string> = {
   pending: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
   resolved: "bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300",
 };
+
+const TAG_STYLE: Record<string, string> = {
+  stone: "bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-200",
+  red: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
+  orange: "bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300",
+  amber: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+  sky: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
+  violet: "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
+  pink: "bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300",
+};
+
+export function TagChip({ name, color, className }: { name: string; color: string; className?: string }) {
+  return <span className={cn("inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-medium", TAG_STYLE[color] ?? TAG_STYLE.stone, className)}>{name}</span>;
+}

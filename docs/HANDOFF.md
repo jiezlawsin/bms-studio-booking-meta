@@ -1,7 +1,7 @@
 # Handoff: ANINAG Meta integration
 
 Everything needed to continue this project from the repo alone (for example, in plain Claude Code).
-Last updated: **2 Dec 2026**, at v0.1.2.
+Last updated: **2 Dec 2026**, at v0.2.0.
 
 - Full plan and architecture: [architecture-and-plan.md](architecture-and-plan.md). It's a snapshot of
   the approved plan doc. Where the two differ, this file wins.
@@ -52,7 +52,7 @@ a separate repo). Priorities, in order:
 | --- | --- | --- |
 | 0 | Meta setup (owner): Business Verification, developer app, IG Professional and linked to the Page, personal staff logins | Developer app done. Verification, IG link check and staff logins are still to do |
 | 1 | Foundation + receive-only inbox | **Done** (v0.1.0, PR #1 merged into `develop`). Tested end to end locally against the dev DB |
-| 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | Next |
+| 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | **Part 1 done (v0.2.0):** replies, echo matching, assign/status, notes, tags. **Still to do:** quick replies, a tag settings page, media copy, booking draft from chat (needs a booking-app endpoint), go-live backfill, Instagram replies |
 | 3 | SLA engine: pure engine, locked SLA tables, chat-hours settings, countdown chips, sweep cron + alerts, SLA dashboard | — |
 | 4 | Ads analytics: ads sync cron, backfill, marketing pages, `marketing.*` permissions | — |
 | 5 | Attribution: referrals, booking links with a conversation token, identity suggestions, manual attribution, ROAS report | — |
@@ -89,13 +89,14 @@ project or point anything at prod data yet.
 | Local app | `.env.local` copied from studio-booking, with the DB user switched to `meta_app`. End-to-end test passed | n/a |
 | Vercel project | `bms-meta`. Production branch is `develop`, function region is Tokyo (`hnd1`, pinned in `vercel.json`), domain **https://inbox-dev.aninagstudio.ph**. It uses the same dev DB as local | Later: production branch `master`, its own domain and the prod DB |
 | Meta app | Development mode, so only people with a role on the app reach the webhook. The Messenger webhook is verified at `https://inbox-dev.aninagstudio.ph/api/webhooks/meta`, the Page is subscribed, and a real message was received on 2 Dec 2026. The Page access token is used as `META_SYSTEM_USER_TOKEN` for now | Business Verification, a System User token and App Review are needed before customers' messages arrive |
-| Instagram | In progress | — |
+| Instagram | **Parked** (jiez, 2 Dec 2026). With Instagram login, Meta sends no real DMs while the app is unpublished, not even from testers. The webhook settings can be saved now; it switches on when the app is published at go-live. That route may use a different account id, and replies would go through graph.instagram.com, so check both when it's switched on | — |
 
 ### Vercel / Meta lessons
 - **Env var changes only apply after a redeploy.** Tick both Production and Preview.
 - **Production auto-deploys only from the Production Branch.** Merges into another branch make preview deployments.
 - **Deployment Protection (Vercel Authentication) blocks Meta's webhook verification.** Your browser passes because it's signed in to Vercel. Keep it off for this project; the app has its own login and the webhook checks Meta's signature.
 - `/health` green checks only mean a value is present, not that it's correct.
+- **Table ownership decides who can run later migrations.** Tables created by `meta_app` (the migration run from local) can be altered by `meta_app` later. Tables created in the SQL editor belong to `postgres`, so a later `ALTER TABLE` run as `meta_app` fails with "must be owner". Use one routine per database. On the dev DB, the first migration was run from local, so keep using local.
 - **Keep the function region next to the database.** In the default US region, every query crosses the Pacific.
 
 ## 6. Routines
@@ -149,7 +150,7 @@ features) and adds a `CHANGELOG.md` entry. Ask the owner before committing and p
    In Development mode, only app-role users' messages arrive.
 3. **Booking-app PR** (studio-booking): add the `inbox.*` keys to its `permissions.ts` so they show on
    the Roles page. Create personal staff logins.
-4. **Phase 2**, starting with the outbox and Send API.
+4. **Phase 2, part 2:** quick replies with a `/` shortcut, a tags/quick-replies settings page, media copy to a private bucket, "Create booking draft" from a chat (needs a small secret-protected endpoint in studio-booking), and the go-live backfill.
 5. Later: booking-app touchpoints (alert widget, badge, cards) and the SSO PR.
 
 ## 8. Gotchas learned

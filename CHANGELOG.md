@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0] — 2026-12-02
+
+Phase 2, part 1: a working inbox for Messenger.
+
+- **Reply from the inbox.** Text replies go through Meta's Send API with the right messaging type: a normal response within 24 hours of the customer's last message, a Human Agent reply from 24 hours to 7 days (Meta must approve that permission before it works for real customers), and blocked after 7 days. Each reply is saved before it's sent, so nothing is lost. Double-clicking Send doesn't send twice. Network errors and Meta outages retry automatically after 1 and 5 minutes; other errors show on the message with a Retry button.
+- **Echo matching.** Meta echoes every reply we send. The echo is matched to the stored reply in either order, so each reply appears once and is credited to the staff member who sent it.
+- **Assign and status.** Assign or unassign from the header (`inbox.assign`), or "Assign to me" (`inbox.reply`). An unassigned conversation is assigned to whoever replies first. Status can be open, pending or resolved. Every change is logged in the Activity panel.
+- **Internal notes** (yellow, in the timeline). They're stored here only and never sent to Meta.
+- **Tags.** There's a built-in **Qualified** tag. Tags can be toggled in the sidebar, appear as chips in the list and header, and can filter the list. New tags are added with `POST /api/inbox/tags` (`inbox.manage_settings`); a settings page comes later.
+- **Migration** `20261202140000_phase2_replies_notes_tags`: adds send-queue fields on `messages` and the `conversation_notes`, `tags` and `conversation_tags` tables, and seeds the Qualified tag.
+- The retry cron also retries queued replies. When idle, that's one extra indexed query per run.
+- `META_GRAPH_BASE_URL` (local testing only) points Graph calls at a mock server.
+
 ## [0.1.2] — 2026-12-02
 
 - Pin Vercel functions to Tokyo (`hnd1`), next to the Supabase database, to cut per-query latency.

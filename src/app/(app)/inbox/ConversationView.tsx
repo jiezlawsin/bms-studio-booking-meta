@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, FileText, Megaphone } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { toast } from "sonner";
+import { ArrowLeft, FileText, Megaphone, RotateCw, StickyNote } from "lucide-react";
 import { cn, fullTime, windowLeft } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
-import type { Detail, Message } from "./types";
-import { Avatar, PlatformBadge, STATUS_STYLE } from "./bits";
+import type { Detail, Message, Note, Status } from "./types";
+import { Avatar, PlatformBadge, STATUS_STYLE, TagChip } from "./bits";
 
 const SENDER_LABEL: Record<Message["sender"], string> = {
   customer: "",
@@ -37,46 +39,157 @@ function AttachmentView({ a }: { a: Message["attachments"][number] }) {
   );
 }
 
-export function ConversationView({ detail, onBack }: { detail: Detail | null; onBack: () => void }) {
+type TimelineItem = { kind: "message"; at: string; m: Message } | { kind: "note"; at: string; n: Note };
+
+const newClientId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+async function call(url: string, method: string, body?: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { ok: res.ok, data };
+}
+
+export function ConversationView({ detail, onBack, onChanged }: { detail: Detail | null; onBack: () => void; onChanged: () => void }) {
+  const { data: session } = useSession();
+  const perms = session?.user.permissions ?? [];
+  const me = session?.user.id;
+  const canReply = perms.includes("inbox.reply");
+  const canAssign = perms.includes("inbox.assign");
+
   const bottom = useRef<HTMLDivElement>(null);
-  const count = detail?.conversation.messages.length ?? 0;
+  const [mode, setMode] = useState<"reply" | "note">("reply");
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const clientId = useRef(newClientId());
+  const count = (detail?.conversation.messages.length ?? 0) + (detail?.conversation.notes.length ?? 0);
   // Braces matter: newer browsers return a Promise from scrollIntoView, which React would treat as a cleanup.
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [count, detail?.conversation.id]);
+  useEffect(() => {
+    setDraft("");
+    setMode("reply");
+  }, [detail?.conversation.id]);
 
   if (!detail) return <div className="m-auto text-sm text-stone-500">Loading…</div>;
   const { conversation: c, staffNames } = detail;
   const name = c.contact.name ?? (c.contact.username ? `@${c.contact.username}` : "Unknown customer");
-  const left = windowLeft(detail.replyWindowEndsAt);
+  const left = windowLeft(detail.replyModeEndsAt);
+  const replyClosed = detail.replyMode === "closed";
   let lastDay = "";
+
+  const timeline: TimelineItem[] = [
+    ...c.messages.map((m) => ({ kind: "message" as const, at: m.sentAt, m })),
+    ...c.notes.map((n) => ({ kind: "note" as const, at: n.createdAt, n })),
+  ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+
+  async function submit() {
+    const text = draft.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    try {
+      if (mode === "note") {
+        const r = await call(`/api/inbox/conversations/${c.id}/notes`, "POST", { body: text });
+        if (!r.ok) return void toast.error(String(r.data.error ?? "Couldn't save the note"));
+      } else {
+        const r = await call(`/api/inbox/conversations/${c.id}/messages`, "POST", { text, clientId: clientId.current });
+        if (!r.ok) return void toast.error(String(r.data.error ?? "Couldn't send"));
+        if (r.data.status === "failed") toast.error(`Not sent: ${String(r.data.error ?? "Meta rejected the message")}`);
+        else if (r.data.status === "queued") toast.warning("Meta didn't answer. The message will retry automatically.");
+        clientId.current = newClientId();
+      }
+      setDraft("");
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function patch(body: { status?: Status; assignedUserId?: string | null }) {
+    const r = await call(`/api/inbox/conversations/${c.id}`, "PATCH", body);
+    if (!r.ok) return void toast.error(String(r.data.error ?? "Couldn't update"));
+    onChanged();
+  }
+
+  async function retry(id: string) {
+    const r = await call(`/api/inbox/messages/${id}/retry`, "POST");
+    if (!r.ok || r.data.status === "failed") toast.error(String(r.data.error ?? "Still failing"));
+    onChanged();
+  }
 
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-stone-200 px-4 py-3 dark:border-stone-800">
+      <header className="flex flex-wrap items-center gap-3 border-b border-stone-200 px-4 py-3 dark:border-stone-800">
         <button onClick={onBack} className="md:hidden" aria-label="Back"><ArrowLeft className="h-5 w-5" /></button>
         <Avatar name={name} src={c.contact.profilePicUrl} />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="truncate font-medium">{name}</span>
             <PlatformBadge platform={c.platform} />
+            {c.tags.map((t) => <TagChip key={t.id} name={t.name} color={t.color} />)}
           </div>
           <div className="text-xs text-stone-500">{c.assignedUserId ? `Assigned to ${staffNames[c.assignedUserId] ?? "Unknown user"}` : "Unassigned"}</div>
         </div>
-        <span className={cn("ml-auto rounded px-2 py-0.5 text-xs font-medium capitalize", STATUS_STYLE[c.status])}>{c.status}</span>
+        <div className="ml-auto flex items-center gap-2">
+          {canAssign ? (
+            <select
+              value={c.assignedUserId ?? ""}
+              onChange={(e) => patch({ assignedUserId: e.target.value || null })}
+              className="rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900"
+              aria-label="Assign to"
+            >
+              <option value="">Unassigned</option>
+              {detail.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          ) : canReply && c.assignedUserId !== me ? (
+            <button onClick={() => patch({ assignedUserId: me })} className="rounded-md border border-stone-300 px-2 py-1 text-xs dark:border-stone-700">Assign to me</button>
+          ) : null}
+          {canReply ? (
+            <select
+              value={c.status}
+              onChange={(e) => patch({ status: e.target.value as Status })}
+              className={cn("rounded-md px-2 py-1 text-xs font-medium capitalize", STATUS_STYLE[c.status])}
+              aria-label="Status"
+            >
+              <option value="open">Open</option>
+              <option value="pending">Pending</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          ) : (
+            <span className={cn("rounded px-2 py-0.5 text-xs font-medium capitalize", STATUS_STYLE[c.status])}>{c.status}</span>
+          )}
+        </div>
       </header>
 
       <div className="flex-1 space-y-2 overflow-y-auto bg-stone-100/60 px-4 py-4 dark:bg-stone-950">
-        {c.messages.map((m) => {
-          const day = formatInTimeZone(new Date(m.sentAt), "Asia/Manila", "EEE, MMM d");
+        {timeline.map((item) => {
+          const day = formatInTimeZone(new Date(item.at), "Asia/Manila", "EEE, MMM d");
           const showDay = day !== lastDay;
           lastDay = day;
+          const dayLabel = showDay && <div className="my-3 text-center text-[11px] font-medium text-stone-500">{day}</div>;
+
+          if (item.kind === "note") {
+            const n = item.n;
+            return (
+              <div key={`n-${n.id}`}>
+                {dayLabel}
+                <div className="mx-auto max-w-[85%] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
+                  <div className="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                    <StickyNote className="h-3 w-3" /> Internal note · {n.authorName ?? "Staff"} · {formatInTimeZone(new Date(n.createdAt), "Asia/Manila", "h:mm a")}
+                  </div>
+                  <p className="whitespace-pre-wrap break-words">{n.body}</p>
+                </div>
+              </div>
+            );
+          }
+
+          const m = item.m;
           const out = m.direction === "outbound";
           const who = m.sender === "staff" ? (m.sentByUserId ? staffNames[m.sentByUserId] ?? "Staff" : "Staff") : SENDER_LABEL[m.sender];
           const ref = m.metadata?.referral;
           return (
             <div key={m.id}>
-              {showDay && <div className="my-3 text-center text-[11px] font-medium text-stone-500">{day}</div>}
+              {dayLabel}
               {ref && (
                 <div className="mb-1 flex justify-start">
                   <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] text-orange-800 dark:bg-orange-950 dark:text-orange-200">
@@ -91,19 +204,29 @@ export function ConversationView({ detail, onBack }: { detail: Detail | null; on
                   className={cn(
                     "max-w-[75%] space-y-1 rounded-2xl px-3 py-2 text-sm",
                     out ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "bg-white shadow-sm dark:bg-stone-900",
-                    m.sender === "automated" && "opacity-70"
+                    m.sender === "automated" && "opacity-70",
+                    m.deliveryStatus === "failed" && "ring-2 ring-red-500"
                   )}
                 >
                   {m.metadata?.deleted ? <em className="text-xs">Message deleted</em> : null}
                   {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
                   {m.attachments.map((a) => <AttachmentView key={a.id} a={a} />)}
                   {!m.text && m.attachments.length === 0 && m.metadata?.unsupported && <em className="text-xs">Message type not supported by Meta&apos;s API</em>}
-                  <div className={cn("flex gap-2 text-[10px]", out ? "justify-end text-stone-300 dark:text-stone-500" : "text-stone-400")}>
+                  <div className={cn("flex flex-wrap gap-2 text-[10px]", out ? "justify-end text-stone-300 dark:text-stone-500" : "text-stone-400")}>
                     {who && <span>{who}</span>}
                     <span>{formatInTimeZone(new Date(m.sentAt), "Asia/Manila", "h:mm a")}</span>
+                    {out && m.deliveryStatus === "queued" && <span>Sending…</span>}
+                    {out && m.deliveryStatus === "delivered" && <span>Delivered</span>}
                     {out && m.deliveryStatus === "read" && <span>Seen</span>}
-                    {m.deliveryStatus === "failed" && <span className="text-red-400">Failed: {m.errorMessage}</span>}
                   </div>
+                  {m.deliveryStatus === "failed" && (
+                    <div className="flex items-center justify-end gap-2 text-[11px] text-red-300 dark:text-red-600">
+                      <span>Not sent: {m.errorMessage ?? "error"}</span>
+                      {canReply && m.sender === "staff" && (
+                        <button onClick={() => retry(m.id)} className="inline-flex items-center gap-1 underline"><RotateCw className="h-3 w-3" /> Retry</button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -112,9 +235,58 @@ export function ConversationView({ detail, onBack }: { detail: Detail | null; on
         <div ref={bottom} />
       </div>
 
-      <footer className="border-t border-stone-200 px-4 py-3 text-xs text-stone-500 dark:border-stone-800">
-        Replying from the inbox arrives in the next update. For now, reply in Business Suite; replies there show here automatically.
-        {left && <span className={cn("ml-2 font-medium", left === "closed" ? "text-red-600" : "text-stone-700 dark:text-stone-300")}>Reply window: {left}</span>}
+      <footer className="border-t border-stone-200 px-3 py-2 dark:border-stone-800">
+        {canReply ? (
+          <>
+            <div className="mb-1 flex items-center gap-1 text-xs">
+              {(["reply", "note"] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setMode(k)}
+                  className={cn("rounded px-2 py-0.5 font-medium", mode === k ? (k === "note" ? "bg-amber-200 text-amber-900" : "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900") : "text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800")}
+                >
+                  {k === "reply" ? "Reply" : "Internal note"}
+                </button>
+              ))}
+              <span className={cn("ml-auto", replyClosed ? "text-red-600" : detail.replyMode === "human_agent" ? "text-amber-700 dark:text-amber-400" : "text-stone-500")}>
+                {replyClosed
+                  ? "Reply window closed (7 days since the customer's last message)"
+                  : detail.replyMode === "human_agent"
+                    ? `Past 24h: sent as a human agent reply · ${left}`
+                    : `Reply window: ${left}`}
+              </span>
+            </div>
+            <div className="flex items-end gap-2">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void submit();
+                  }
+                }}
+                disabled={busy || (mode === "reply" && replyClosed)}
+                rows={2}
+                maxLength={mode === "reply" ? 2000 : 4000}
+                placeholder={mode === "note" ? "Note for the team (the customer never sees this)" : replyClosed ? "Wait for the customer to message again" : "Type a reply. Enter sends, Shift+Enter for a new line"}
+                className={cn(
+                  "flex-1 resize-none rounded-md border px-3 py-2 text-sm outline-none disabled:opacity-60",
+                  mode === "note" ? "border-amber-300 bg-amber-50 focus:border-amber-500 dark:border-amber-800 dark:bg-amber-950/40" : "border-stone-300 bg-white focus:border-stone-500 dark:border-stone-700 dark:bg-stone-900"
+                )}
+              />
+              <button
+                onClick={() => void submit()}
+                disabled={busy || !draft.trim() || (mode === "reply" && replyClosed)}
+                className={cn("rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50", mode === "note" ? "bg-amber-600" : "bg-stone-900 dark:bg-stone-100 dark:text-stone-900")}
+              >
+                {busy ? "…" : mode === "note" ? "Add note" : "Send"}
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="py-1 text-xs text-stone-500">You can view this conversation. Replying needs the inbox.reply permission.</p>
+        )}
       </footer>
     </>
   );
