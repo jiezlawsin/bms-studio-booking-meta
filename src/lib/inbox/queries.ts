@@ -18,6 +18,7 @@ export interface ListParams {
   mine?: boolean;
   unassigned?: boolean;
   q?: string;
+  tagId?: string;
   cursor?: string; // ISO lastMessageAt of the last row seen
 }
 
@@ -38,6 +39,7 @@ export async function listConversations(session: Session, p: ListParams) {
             ],
           }
         : {},
+      p.tagId ? { tags: { some: { tagId: p.tagId } } } : {},
       p.cursor ? { lastMessageAt: { lt: new Date(p.cursor) } } : {},
     ],
   };
@@ -46,7 +48,10 @@ export async function listConversations(session: Session, p: ListParams) {
       where,
       orderBy: { lastMessageAt: "desc" },
       take: 40,
-      include: { contact: { select: { id: true, name: true, username: true, profilePicUrl: true } } },
+      include: {
+        contact: { select: { id: true, name: true, username: true, profilePicUrl: true } },
+        tags: { select: { tag: { select: { id: true, name: true, color: true } } } },
+      },
     }),
     listActiveStaff(),
   ]);
@@ -64,6 +69,7 @@ export async function listConversations(session: Session, p: ListParams) {
       assignedUserId: c.assignedUserId,
       assignedUserName: c.assignedUserId ? names.get(c.assignedUserId) ?? "Unknown user" : null,
       contact: c.contact,
+      tags: c.tags.map((t) => t.tag),
     })),
     nextCursor: rows.length === 40 ? rows[rows.length - 1].lastMessageAt.toISOString() : null,
   };
@@ -76,10 +82,12 @@ export async function getConversation(session: Session, id: string) {
       contact: true,
       messages: { orderBy: { sentAt: "desc" }, take: 200, include: { attachments: true } },
       events: { orderBy: { createdAt: "desc" }, take: 50 },
+      notes: { orderBy: { createdAt: "asc" }, take: 200 },
+      tags: { select: { tag: { select: { id: true, name: true, color: true } } } },
     },
   });
   if (!conversation) return null;
-  return { ...conversation, messages: conversation.messages.reverse() };
+  return { ...conversation, messages: conversation.messages.reverse(), tags: conversation.tags.map((t) => t.tag) };
 }
 
 /** Meta's standard messaging window: replies allowed until 24h after the customer's last message. */

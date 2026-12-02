@@ -1,10 +1,29 @@
+import { useState } from "react";
+import { useSession } from "next-auth/react";
+import { toast } from "sonner";
 import { Megaphone } from "lucide-react";
 import { cn, formatPeso, fullTime } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
 import type { Detail } from "./types";
-import { Avatar, PlatformBadge, STATUS_STYLE } from "./bits";
+import { Avatar, PlatformBadge, STATUS_STYLE, TagChip } from "./bits";
 
 const BOOKING_APP = process.env.NEXT_PUBLIC_BOOKING_APP_URL ?? "";
+
+function eventLabel(e: Detail["conversation"]["events"][number], names: Record<string, string>): string {
+  const after = (e.after ?? {}) as Record<string, unknown>;
+  const before = (e.before ?? {}) as Record<string, unknown>;
+  if (e.type === "assigned") {
+    const to = typeof after.assignedUserId === "string" ? names[after.assignedUserId] ?? "someone" : null;
+    return to ? `Assigned to ${to}${after.reason === "first reply" ? " (first reply)" : ""}` : "Unassigned";
+  }
+  if (e.type === "status_changed" && typeof after.status === "string") return `Marked ${after.status}`;
+  if (e.type === "tagged") {
+    const added = (after.added as string[] | undefined) ?? [];
+    const removed = (before.removed as string[] | undefined) ?? [];
+    return [added.length ? `Tagged ${added.join(", ")}` : "", removed.length ? `Removed ${removed.join(", ")}` : ""].filter(Boolean).join(" · ") || "Tags changed";
+  }
+  return EVENT_LABEL[e.type] ?? e.type;
+}
 
 const EVENT_LABEL: Record<string, string> = {
   reopened: "Reopened by a new customer message",
@@ -14,7 +33,45 @@ const EVENT_LABEL: Record<string, string> = {
   tagged: "Tags changed",
 };
 
-export function ContactSidebar({ detail }: { detail: Detail }) {
+function TagEditor({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
+  const { data: session } = useSession();
+  const canEdit = session?.user.permissions.includes("inbox.reply") ?? false;
+  const [busy, setBusy] = useState(false);
+  const current = new Set(detail.conversation.tags.map((t) => t.id));
+
+  async function toggle(id: string) {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setBusy(true);
+    const res = await fetch(`/api/inbox/conversations/${detail.conversation.id}/tags`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tagIds: Array.from(next) }),
+    });
+    setBusy(false);
+    if (!res.ok) toast.error("Couldn't update tags");
+    onChanged();
+  }
+
+  if (!detail.allTags.length) return <p className="text-stone-500">No tags yet.</p>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {detail.allTags.map((t) => {
+        const on = current.has(t.id);
+        return canEdit ? (
+          <button key={t.id} disabled={busy} onClick={() => toggle(t.id)} className={cn("rounded transition", on ? "" : "opacity-40 hover:opacity-80")} title={on ? `Remove ${t.name}` : `Add ${t.name}`}>
+            <TagChip name={(on ? "✓ " : "+ ") + t.name} color={t.color} />
+          </button>
+        ) : on ? (
+          <TagChip key={t.id} name={t.name} color={t.color} />
+        ) : null;
+      })}
+    </div>
+  );
+}
+
+export function ContactSidebar({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
   const { conversation: c, bookings } = detail;
   const ct = c.contact;
   const name = ct.name ?? (ct.username ? `@${ct.username}` : "Unknown customer");
@@ -31,6 +88,11 @@ export function ContactSidebar({ detail }: { detail: Detail }) {
         </div>
         <span className={cn("rounded px-2 py-0.5 text-xs font-medium capitalize", STATUS_STYLE[c.status])}>{c.status}</span>
       </div>
+
+      <section>
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Tags</h3>
+        <TagEditor detail={detail} onChanged={onChanged} />
+      </section>
 
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Customer details</h3>
@@ -82,7 +144,7 @@ export function ContactSidebar({ detail }: { detail: Detail }) {
           <ul className="space-y-1 text-xs">
             {c.events.map((e) => (
               <li key={e.id} className="flex justify-between gap-2">
-                <span>{EVENT_LABEL[e.type] ?? e.type}{e.actorName ? ` · ${e.actorName}` : ""}</span>
+                <span>{eventLabel(e, detail.staffNames)}{e.actorName ? ` · ${e.actorName}` : ""}</span>
                 <span className="shrink-0 text-stone-500">{fullTime(e.createdAt)}</span>
               </li>
             ))}

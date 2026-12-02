@@ -37,9 +37,9 @@ enum MessageDirection {
 /// Who produced a message. Only `staff` and `business_suite` count as human responses for SLA.
 enum MessageSender {
   customer
-  staff           // sent from this app by a signed-in user
-  business_suite  // echo of a reply typed in Business Suite / the Instagram app
-  automated       // echo from Meta's own automations (instant reply, away message)
+  staff // sent from this app by a signed-in user
+  business_suite // echo of a reply typed in Business Suite / the Instagram app
+  automated // echo from Meta's own automations (instant reply, away message)
 }
 
 enum DeliveryStatus {
@@ -61,18 +61,18 @@ enum WebhookEventStatus {
 /// One customer identity on one platform. Facebook and Instagram identities are never merged
 /// automatically; staff can link either to booking contact details by hand.
 model MetaContact {
-  id             String       @id @default(cuid())
-  platform       MetaPlatform
-  platformUserId String // PSID (Messenger) or IGSID (Instagram)
-  name           String?
-  username       String? // Instagram handle
-  profilePicUrl  String?
+  id               String       @id @default(cuid())
+  platform         MetaPlatform
+  platformUserId   String // PSID (Messenger) or IGSID (Instagram)
+  name             String?
+  username         String? // Instagram handle
+  profilePicUrl    String?
   profileFetchedAt DateTime?
   // Set only by staff, never guessed. Used to suggest booking matches.
-  customerEmail  String?
-  customerPhone  String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  customerEmail    String?
+  customerPhone    String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   conversations Conversation[]
 
@@ -102,6 +102,8 @@ model Conversation {
   contact  MetaContact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
   messages Message[]
   events   ConversationEvent[]
+  notes    ConversationNote[]
+  tags     ConversationTag[]
 
   @@unique([platform, contactId])
   @@index([status, lastMessageAt(sort: Desc)])
@@ -127,12 +129,18 @@ model Message {
   appId          String?
   // Reply-to / story reply / quick reply payloads etc., kept for display
   metadata       Json?
+  // Outbound sends from this app: client-generated id makes a double-clicked Send idempotent;
+  // attempts/nextSendAt drive automatic retry of transient Send API failures (cron).
+  clientId       String?          @unique
+  sendAttempts   Int              @default(0)
+  nextSendAt     DateTime?
   createdAt      DateTime         @default(now())
 
   conversation Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   attachments  MessageAttachment[]
 
   @@index([conversationId, sentAt])
+  @@index([deliveryStatus, nextSendAt])
   @@map("messages")
 }
 
@@ -188,4 +196,47 @@ model WebhookEvent {
   @@index([status, nextAttemptAt])
   @@index([receivedAt])
   @@map("webhook_events")
+}
+
+/// Internal staff note on a conversation. Never sent to Meta.
+model ConversationNote {
+  id             String   @id @default(cuid())
+  conversationId String
+  authorUserId   String // studio-booking users.id
+  authorName     String?
+  body           String
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("conversation_notes")
+}
+
+/// Managed labels. `isSystem` tags (e.g. "Qualified", used by attribution reports) can't be
+/// renamed or deleted.
+model Tag {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   @default("stone")
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  conversations ConversationTag[]
+
+  @@map("tags")
+}
+
+model ConversationTag {
+  conversationId String
+  tagId          String
+  addedByUserId  String?
+  addedAt        DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  tag          Tag          @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, tagId])
+  @@index([tagId])
+  @@map("conversation_tags")
 }

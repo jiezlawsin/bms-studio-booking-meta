@@ -1,6 +1,10 @@
-import { NextResponse } from "next/server";
-import { requirePermission } from "@/lib/require-permission";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { hasPermission, requirePermission } from "@/lib/require-permission";
 import { getConversation, replyWindowEndsAt } from "@/lib/inbox/queries";
+import { replyMode } from "@/lib/inbox/reply-window";
+import { assignConversation, setConversationStatus } from "@/lib/inbox/actions";
 import { bookingsForContact, listActiveStaff } from "@/lib/booking-read";
 
 export const dynamic = "force-dynamic";
@@ -10,15 +14,49 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!guard.ok) return guard.response;
   const conversation = await getConversation(guard.session, params.id);
   if (!conversation) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const [bookings, staff] = await Promise.all([
+  const [bookings, staff, allTags] = await Promise.all([
     bookingsForContact(conversation.contact.customerEmail, conversation.contact.customerPhone),
     listActiveStaff(),
+    prisma.tag.findMany({ orderBy: [{ isSystem: "desc" }, { name: "asc" }], select: { id: true, name: true, color: true, isSystem: true } }),
   ]);
   const names = Object.fromEntries(staff.map((s) => [s.id, s.name ?? s.email]));
+  const mode = replyMode(conversation.lastCustomerMessageAt);
   return NextResponse.json({
     conversation,
     bookings,
     staffNames: names,
+    staff: staff.map((s) => ({ id: s.id, name: s.name ?? s.email })),
+    allTags,
     replyWindowEndsAt: replyWindowEndsAt(conversation.lastCustomerMessageAt),
+    replyMode: mode.kind,
+    replyModeEndsAt: mode.kind === "closed" ? null : mode.endsAt,
   });
+}
+
+const Patch = z.object({
+  status: z.enum(["open", "pending", "resolved"]).optional(),
+  assignedUserId: z.string().min(1).max(64).nullable().optional(),
+});
+
+/** Status (needs inbox.reply) and assignment (needs inbox.assign, or inbox.reply to take it yourself). */
+export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+  const guard = await requirePermission("inbox.view");
+  if (!guard.ok) return guard.response;
+  const parsed = Patch.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  const { status, assignedUserId } = parsed.data;
+  const s = guard.session;
+
+  if (assignedUserId !== undefined) {
+    const selfAssign = assignedUserId === s.user.id && hasPermission(s, "inbox.reply");
+    if (!hasPermission(s, "inbox.assign") && !selfAssign) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const r = await assignConversation(s, params.id, assignedUserId);
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
+  }
+  if (status) {
+    if (!hasPermission(s, "inbox.reply")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const r = await setConversationStatus(s, params.id, status);
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
+  }
+  return NextResponse.json({ ok: true });
 }
