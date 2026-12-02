@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] — 2026-12-02
+
+- Fix: the inbox crashed with "destroy is not a function" when a new message arrived in an open conversation (newer browsers return a Promise from `scrollIntoView`).
+- Docs: `docs/HANDOFF.md` (decisions, status, routines, next steps) and `docs/architecture-and-plan.md` (approved plan), linked from README and CLAUDE.md.
+- README: migration routine via `db execute --url "$DIRECT_URL"` after loading `.env.local`.
+- Test fixture `scripts/fixtures/local-test-message.json` for the signed test webhook.
+
 ## [0.1.0] — 2026-12-02
 
 Phase 1 foundation (receive-only inbox).

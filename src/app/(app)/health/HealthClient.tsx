@@ -33,7 +33,9 @@ export function HealthClient() {
     if (res.ok) setData(await res.json());
     else toast.error("Couldn't load integration health");
   }, []);
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   async function replay(id: string) {
     setBusy(id);

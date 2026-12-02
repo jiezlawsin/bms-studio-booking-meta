@@ -3,6 +3,13 @@
 Companion app to `studio-booking` (same owner, same conventions). Read studio-booking's CLAUDE.md
 for the shared coding conventions; the rules below are specific to this repo.
 
+## Start here
+Read [docs/HANDOFF.md](docs/HANDOFF.md) first: decisions, current status, setup done per environment,
+routines and next steps. The full approved plan (phases 0-7, schema, Meta API contracts, usage
+estimate) is [docs/architecture-and-plan.md](docs/architecture-and-plan.md). Keep HANDOFF.md's status
+and next steps up to date whenever a phase or setup step changes. Ask the owner when something
+isn't documented instead of assuming.
+
 ## Hard boundaries
 - **Never write to the booking app's data.** This app owns only the `meta` Postgres schema.
   Booking data is read through the `meta.booking_*` views in `src/lib/booking-read.ts`. Anything

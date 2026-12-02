@@ -1,0 +1,155 @@
+# Handoff: ANINAG Meta integration
+
+Everything needed to continue this project from the repo alone (for example, in plain Claude Code).
+Last updated: **2 Dec 2026**, at v0.1.1.
+
+- Full plan and architecture: [architecture-and-plan.md](architecture-and-plan.md). It's a snapshot of
+  the approved plan doc. Where the two differ, this file wins.
+- One-time DB setup: [database-setup.sql](database-setup.sql)
+- Repo rules for Claude: [../CLAUDE.md](../CLAUDE.md)
+
+## 1. What we're building
+
+This is the Meta integration for **ANINAG STUDIO**'s internal booking system (`studio-booking`, which is
+a separate repo). Priorities, in order:
+
+1. **Unified inbox** for Facebook Messenger and Instagram DMs. Top priority.
+2. **SLA monitoring**: response times per staff member, breaches and alerts. Top priority.
+3. **Read-only ads analytics**, using Meta's own numbers and labelled as such.
+4. **Attribution**: ad → conversation → booking → payment → revenue, giving our own ROAS.
+   Internal bookings and payments are the financial source of truth, never Meta's figures.
+
+## 2. Decisions (all by the owner, jiez, 2 Dec 2026)
+
+| Topic | Decision |
+| --- | --- |
+| Infrastructure | **No AWS.** Use the existing Vercel + Supabase stack. |
+| Deployment | **A separate app**: this repo plus its own Vercel project. It runs on the **same Supabase database** as studio-booking, so a bug here can't break booking. |
+| Database isolation | All tables live in a `meta` Postgres schema. The app connects as the restricted `meta_app` role: full rights on `meta`, no access to `public`, booking data readable only through the `meta.booking_*` views. The pooler user is `meta_app.<project-ref>`. |
+| Booking writes | Never from here. Anything that changes booking data goes through a booking-app API endpoint. Attribution is stored in `meta.*` tables keyed by booking id. |
+| Booking-app touchpoints | Read-only and toggleable: a sound/toast/popup alert widget, an unread badge, dashboard/report cards and a "came from" chip. These are small PRs to studio-booking, and they listen to the same id-only Realtime broadcast. |
+| Auth | **Separate sign-in now, single sign-on later.** Staff sign in here with their existing studio-booking email and password; access comes from booking-app roles. SSO via a shared cookie comes later as a small booking-app PR. |
+| Media | Supabase Storage, **compressed images only**, kept **90 days**. Message text is also kept 90 days. SLA records, tags, booking links and attribution are kept permanently. |
+| Realtime | Supabase Realtime Broadcast, carrying **ids and counts only, never PII** (it uses the public anon key). A 2-minute fallback refresh runs while the tab is visible. |
+| Meta access | Single business: one Page, one Instagram account and one ad account, via a System User token. No multi-account OAuth. |
+| Scheduling | Vercel Cron (Vercel is on Pro). |
+
+## 3. Answers to the open questions
+
+- **Volume:** about 100+ chats a day, from message-conversion ads. The plan was sized for about 1,000 a day.
+- **Logins:** staff currently share one login. Each chat staff member must get a **personal** booking-app login before launch, so every reply is attributed to a person.
+- **Where staff reply:** staff will move fully to this inbox. Business Suite echo handling exists for the transition only. AI-suggested replies come later (Phase 7).
+- **Meta Business Verification:** not done yet. The Meta developer app was **created on 2 Dec 2026** and is in Development mode. Going live needs verification plus App Review.
+- **SLA hours:** a **separate chat schedule**, not studio hours. It will be stored as a weekly schedule plus date overrides in this app's settings.
+- **"Qualified" inquiry:** a staff tag only, with no auto-detection.
+- **Plans:** Supabase is on **Free** (1 GB storage, 500 MB DB, 5 GB egress). Vercel is on **Pro**. Weigh DB, storage and egress for every per-request or scheduled feature.
+- **YouCanBookMe:** fully retired. The booking app is the only booking source.
+- **Retention:** 90 days.
+
+## 4. Roadmap and status
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 0 | Meta setup (owner): Business Verification, developer app, IG Professional and linked to the Page, personal staff logins | Developer app done. Verification, IG link check and staff logins are still to do |
+| 1 | Foundation + receive-only inbox | **Done** (v0.1.0, PR #1 merged into `develop`). Tested end to end locally against the dev DB |
+| 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | Next |
+| 3 | SLA engine: pure engine, locked SLA tables, chat-hours settings, countdown chips, sweep cron + alerts, SLA dashboard | — |
+| 4 | Ads analytics: ads sync cron, backfill, marketing pages, `marketing.*` permissions | — |
+| 5 | Attribution: referrals, booking links with a conversation token, identity suggestions, manual attribution, ROAS report | — |
+| 6 | Hardening and launch: load test, security review, SLA validation week, App Review | — |
+| 7 | AI-suggested replies (staff always approve) | Later |
+
+Task-level detail for every phase is in [architecture-and-plan.md](architecture-and-plan.md#implementation-plan).
+
+### Phase 1 contents (what exists in the code)
+
+- Webhook `/api/webhooks/meta`:
+  - Handles the subscription handshake and checks `X-Hub-Signature-256`.
+  - Every event is saved first, with a unique `dedupKey` per Meta message (`mid`) so duplicate deliveries are ignored.
+  - It returns 200, then processes the event via `waitUntil`.
+- Normaliser (`src/lib/meta/normalize.ts`) for Messenger and Instagram:
+  - Message types: text, media, stickers, story mentions, deleted and unsupported messages.
+  - Other events: echoes, reads, deliveries, postbacks and ad referrals.
+- Echoes are classified by `app_id`. `META_AUTOMATED_APP_IDS` marks Meta automations, which don't count as human replies.
+- Retry cron `/api/cron/meta-retry` (every 10 min): backoff of 1/5/15/60 min, at most 5 attempts, then a dead letter. The Health page has a Replay button.
+- Auth: NextAuth credentials checked against the booking views.
+- Permissions: `inbox.view`, `inbox.view_all`, `inbox.reply`, `inbox.assign`, `inbox.manage_settings`. Any role with `settings.manage_integrations` gets all of them (owner bootstrap).
+- UI: a read-only three-column inbox with filters, search, message history and a contact sidebar.
+- Live updates: Realtime with a chime and desktop notification. Only one leader tab per browser (via Web Locks) plays the chime.
+- Tests: Vitest unit tests for the normaliser, signature, sender classification, retry and graph-client.
+
+## 5. Environments and setup done so far
+
+| Step | Dev Supabase project (the one in studio-booking's `.env.local`) | Prod |
+| --- | --- | --- |
+| `docs/database-setup.sql` (role, schema, views) | Done | Not yet |
+| Migration `20261202000000_init_meta_inbox` | Done (run from local, then `migrate resolve`) | Not yet |
+| Local `.env.local` | Done: copied from studio-booking, DB user switched to `meta_app`, test Meta values | n/a |
+| Local end-to-end test (login, signed test webhook, Realtime, chime) | **Passed** 2 Dec 2026 | n/a |
+| Vercel project + env vars | Not yet | Not yet |
+| Meta webhook pointed at the app | Not yet | Not yet |
+
+## 6. Routines
+
+**Local dev**
+```bash
+npm install
+npx prisma generate
+npm run dev                                   # http://localhost:3100
+npm test
+```
+
+**Send a signed fake webhook.** The app ignores a `mid` it has already seen, so change it for each send:
+```bash
+set -a; source .env.local; set +a
+sed "s/m_local_test_1/m_local_$(date +%s)/" scripts/fixtures/local-test-message.json > /tmp/msg.json
+node scripts/send-test-webhook.mjs /tmp/msg.json
+```
+The fixture's page id is `local-test-page`, which must match `META_PAGE_ID` in `.env.local`.
+
+**Migrations** (hand-written SQL, never `prisma migrate dev` or `db push`):
+```bash
+npm run db:sql                                # draft SQL from schema.prisma, then hand-edit
+# new file: prisma/migrations/<timestamp>_<name>/migration.sql, first line: SET search_path TO meta;
+set -a; source .env.local; set +a             # the Prisma CLI only reads .env, not .env.local
+npx prisma db execute --url "$DIRECT_URL" --file prisma/migrations/<name>/migration.sql
+npx prisma migrate resolve --applied <name>
+```
+Apply on dev first, then prod. Alternatively, paste the SQL into the Supabase SQL editor (as `postgres`)
+and run only `migrate resolve` locally.
+
+**Git:** feature branches off `develop`. `master` and `develop` are protected by `.githooks`
+(`git config core.hooksPath .githooks`). Every commit bumps `package.json` (patch for fixes, minor for
+features) and adds a `CHANGELOG.md` entry. Ask the owner before committing and pushing.
+
+## 7. Next steps
+
+1. **Deploy to Vercel.** Create a new project from this repo and add every variable in `.env.example` with
+   production values:
+   - Use the `meta_app` URLs for the prod project.
+   - Generate a new `NEXTAUTH_SECRET` and `CRON_SECRET`.
+   - Use the real `META_APP_SECRET` from the Meta app's Basic settings.
+   - Set a random `META_WEBHOOK_VERIFY_TOKEN`.
+   - Set the real `META_PAGE_ID` and `META_IG_ACCOUNT_ID`.
+   - Set the System User token, `NEXTAUTH_URL` and `NEXT_PUBLIC_APP_URL`, using the Vercel domain or a subdomain such as `inbox.<domain>`.
+
+   Run the setup SQL and the migration on prod before the first real webhook.
+2. **Meta webhook.** In the Meta app, under Webhooks, set the callback to `https://<domain>/api/webhooks/meta` with the
+   verify token. Subscribe the Page to `messages`, `message_echoes`, `message_reads`,
+   `message_deliveries`, `messaging_postbacks` and `messaging_referrals`, and subscribe the Instagram account to its messaging fields.
+   In Development mode, only app-role users' messages arrive.
+3. **Booking-app PR** (studio-booking): add the `inbox.*` keys to its `permissions.ts` so they show on
+   the Roles page. Create personal staff logins.
+4. **Phase 2**, starting with the outbox and Send API.
+5. Later: booking-app touchpoints (alert widget, badge, cards) and the SSO PR.
+
+## 8. Gotchas learned
+
+- **Duplicate `mid` is silently ignored.** This is by design, because Meta redelivers. A resent test needs a new id.
+- **The Prisma CLI reads `.env`, not `.env.local`.** Source it first (see above).
+- **Supabase pooler usernames are `<role>.<project-ref>`**, so the app uses `meta_app.<project-ref>`. Use port 6543 with
+  `pgbouncer=true` for the app and port 5432 for `DIRECT_URL`.
+- **Never return a value from a `useEffect` arrow without braces.** Newer browsers return a Promise from
+  `scrollIntoView`, and React then calls it as a cleanup ("destroy is not a function"). This was fixed in v0.1.1.
+- **npm install** needs `legacy-peer-deps` (already set in `.npmrc`).
+- **Views are owned by `postgres`**, so `meta_app` can read booking data through them despite RLS on `public`.
