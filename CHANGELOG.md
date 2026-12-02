@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.2] — 2026-12-02
+
+- Pin Vercel functions to Tokyo (`hnd1`), next to the Supabase database, to cut per-query latency.
+- Fix: a customer photo whose Meta link had expired was replaced by editing the DOM directly, which could crash React on the next update. It now uses component state.
+- Docs: HANDOFF.md records the dev deployment (inbox-dev.aninagstudio.ph, dev DB only), the Meta webhook status and the Vercel lessons.
+
 ## [0.1.1] — 2026-12-02
 
 - Fix: the inbox crashed with "destroy is not a function" when a new message arrived in an open conversation (newer browsers return a Promise from `scrollIntoView`).
