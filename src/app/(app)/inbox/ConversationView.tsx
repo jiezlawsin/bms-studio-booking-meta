@@ -34,7 +34,10 @@ function AttachmentView({ a }: { a: Message["attachments"][number] }) {
 export function ConversationView({ detail, onBack }: { detail: Detail | null; onBack: () => void }) {
   const bottom = useRef<HTMLDivElement>(null);
   const count = detail?.conversation.messages.length ?? 0;
-  useEffect(() => bottom.current?.scrollIntoView({ block: "end" }), [count, detail?.conversation.id]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView, which React would treat as a cleanup.
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [count, detail?.conversation.id]);
 
   if (!detail) return <div className="m-auto text-sm text-stone-500">Loading…</div>;
   const { conversation: c, staffNames } = detail;

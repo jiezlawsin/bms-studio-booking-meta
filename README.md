@@ -1,5 +1,8 @@
 # bms-studio-booking-meta
 
+> Continuing this project? Start with [docs/HANDOFF.md](docs/HANDOFF.md) (decisions, status, next steps)
+> and [docs/architecture-and-plan.md](docs/architecture-and-plan.md) (full plan).
+
 ANINAG STUDIO's Meta integration: unified Facebook Messenger + Instagram DM inbox, SLA monitoring,
 read-only ads analytics and ad-to-revenue attribution.
 
@@ -22,13 +25,15 @@ as studio-booking.
 
 1. **Database** (once per Supabase project, dev first, then prod): open the Supabase SQL editor
    and run [`docs/database-setup.sql`](docs/database-setup.sql) after replacing `<STRONG_PASSWORD>`.
-2. **Migrations**: with `DIRECT_URL` pointing at the `meta_app` role, apply each hand-written
-   migration (same routine as studio-booking):
+2. **Migrations**: apply each hand-written migration with the `meta_app` connection. The Prisma
+   CLI only reads `.env`, so load `.env.local` first:
    ```bash
-   npx prisma db execute --file prisma/migrations/<name>/migration.sql --schema prisma/schema.prisma
+   set -a; source .env.local; set +a
+   npx prisma db execute --url "$DIRECT_URL" --file prisma/migrations/<name>/migration.sql
    npx prisma migrate resolve --applied <name>
    ```
-   Never run `prisma migrate dev` / `db push` against the shared database.
+   (Or paste the SQL into the Supabase SQL editor and run only `migrate resolve`.) Dev first, then
+   prod. Never run `prisma migrate dev` / `db push` against the shared database.
 3. **Environment**: copy `.env.example` to `.env.local` and fill it in. On Vercel, add the same
    variables to this project only (the booking app never needs the Meta secrets).
 4. **Inbox access**: the owner (any role with `settings.manage_integrations` in the booking app)
@@ -47,7 +52,8 @@ as studio-booking.
 npm install
 npm run dev            # http://localhost:3100
 npm test
-META_APP_SECRET=... node scripts/send-test-webhook.mjs payload.json   # signed fake webhook
+set -a; source .env.local; set +a
+node scripts/send-test-webhook.mjs scripts/fixtures/local-test-message.json   # signed fake webhook (change the mid to resend)
 ```
 
 ## Scheduled jobs (Vercel Cron, `vercel.json`)
