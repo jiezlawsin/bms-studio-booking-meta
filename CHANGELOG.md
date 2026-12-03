@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] — 2026-12-03
+
+App Review prerequisites.
+
+- Public **privacy policy** at `/privacy` and **data deletion instructions** at `/data-deletion`. Neither needs a login. They describe what the inbox actually stores and its 90-day retention. A contact email is optional (`PRIVACY_CONTACT_EMAIL`).
+- **Meta data deletion callback** `POST /api/meta/data-deletion`. It verifies Meta's `signed_request` with the app secret, deletes a matching contact (cascading to the conversation, messages, notes and tags), and returns the status URL and confirmation code Meta requires.
+- **"Delete customer data"** in the contact sidebar (`inbox.manage_settings`) handles requests made in chat or by email. Bookings are not touched.
+
 ## [0.2.0] — 2026-12-02
 
 Phase 2, part 1: a working inbox for Messenger.

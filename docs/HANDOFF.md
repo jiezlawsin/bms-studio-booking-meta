@@ -1,7 +1,7 @@
 # Handoff: ANINAG Meta integration
 
 Everything needed to continue this project from the repo alone (for example, in plain Claude Code).
-Last updated: **2 Dec 2026**, at v0.2.0.
+Last updated: **3 Dec 2026**, at v0.3.0.
 
 - Full plan and architecture: [architecture-and-plan.md](architecture-and-plan.md). It's a snapshot of
   the approved plan doc. Where the two differ, this file wins.
@@ -98,6 +98,21 @@ project or point anything at prod data yet.
 - `/health` green checks only mean a value is present, not that it's correct.
 - **Table ownership decides who can run later migrations.** Tables created by `meta_app` (the migration run from local) can be altered by `meta_app` later. Tables created in the SQL editor belong to `postgres`, so a later `ALTER TABLE` run as `meta_app` fails with "must be owner". Use one routine per database. On the dev DB, the first migration was run from local, so keep using local.
 - **Keep the function region next to the database.** In the default US region, every query crosses the Pacific.
+
+## 5b. Meta App Review plan (jiez, 3 Dec 2026)
+
+1. **Now:** Business Verification (Business Manager → Security Center).
+2. **Round 1, messaging** (once the inbox is tested a bit more): `pages_messaging`, `pages_manage_metadata`, the Human Agent feature, and Instagram messaging. Approval also unblocks Instagram, which delivers no real DMs while the app is unpublished.
+3. **Round 2, ads** (after Phase 4): `ads_read`.
+
+What Meta asks for, and what's ready (v0.3.0):
+
+| Item | Where |
+| --- | --- |
+| Privacy policy URL | `https://inbox-dev.aninagstudio.ph/privacy`. Use the prod domain at go-live, and have the owner review the wording |
+| Data deletion | Callback `https://<domain>/api/meta/data-deletion` (App settings → Basic → Data deletion request URL); instructions at `/data-deletion` |
+| Contact email on those pages | Optional env `PRIVACY_CONTACT_EMAIL` |
+| Screencast | Record in the inbox: a message arriving, a reply, and assign/notes/tags |
 
 ## 6. Routines
 
