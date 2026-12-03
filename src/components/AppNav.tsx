@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Activity, Inbox, LogOut } from "lucide-react";
+import { Activity, Inbox, LogOut, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function AppNav({ name, canManage }: { name: string; canManage: boolean }) {
   const path = usePathname();
   const items = [
     { href: "/inbox", label: "Inbox", icon: Inbox, show: true },
+    { href: "/settings", label: "Settings", icon: Settings, show: canManage },
     { href: "/health", label: "Integration health", icon: Activity, show: canManage },
   ].filter((i) => i.show);
   return (

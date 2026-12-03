@@ -3,14 +3,18 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/require-permission";
-import { TAG_COLORS } from "@/lib/inbox/actions";
+import { TAG_COLORS } from "@/lib/inbox/tag-colors";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const guard = await requirePermission("inbox.view");
   if (!guard.ok) return guard.response;
-  const tags = await prisma.tag.findMany({ orderBy: [{ isSystem: "desc" }, { name: "asc" }], select: { id: true, name: true, color: true, isSystem: true } });
+  const rows = await prisma.tag.findMany({
+    orderBy: [{ isSystem: "desc" }, { name: "asc" }],
+    select: { id: true, name: true, color: true, isSystem: true, _count: { select: { conversations: true } } },
+  });
+  const tags = rows.map(({ _count, ...t }) => ({ ...t, conversationCount: _count.conversations }));
   return NextResponse.json({ tags });
 }
 

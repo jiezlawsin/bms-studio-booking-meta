@@ -102,4 +102,4 @@ export async function setConversationTags(session: Session, id: string, tagIds: 
   return { ok: true };
 }
 
-export const TAG_COLORS = ["stone", "red", "orange", "amber", "emerald", "sky", "violet", "pink"] as const;
+export { TAG_COLORS } from "./tag-colors";

@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { Megaphone } from "lucide-react";
+import { Link2, Megaphone, Search } from "lucide-react";
 import { cn, formatPeso, fullTime } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
-import type { Detail } from "./types";
+import type { BookingCustomer, Detail } from "./types";
 import { Avatar, PlatformBadge, STATUS_STYLE, TagChip } from "./bits";
 
 const BOOKING_APP = process.env.NEXT_PUBLIC_BOOKING_APP_URL ?? "";
@@ -17,6 +17,7 @@ function eventLabel(e: Detail["conversation"]["events"][number], names: Record<s
     return to ? `Assigned to ${to}${after.reason === "first reply" ? " (first reply)" : ""}` : "Unassigned";
   }
   if (e.type === "status_changed" && typeof after.status === "string") return `Marked ${after.status}`;
+  if (e.type === "customer_linked") return after.email || after.phone ? "Linked to a booking customer" : "Customer details cleared";
   if (e.type === "tagged") {
     const added = (after.added as string[] | undefined) ?? [];
     const removed = (before.removed as string[] | undefined) ?? [];
@@ -95,6 +96,117 @@ function DeleteCustomerData({ contactId, onDeleted }: { contactId: string; onDel
   );
 }
 
+function LinkCustomer({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
+  const { data: session } = useSession();
+  const canEdit = session?.user.permissions.includes("inbox.reply") ?? false;
+  const ct = detail.conversation.contact;
+  const linked = !!(ct.customerEmail || ct.customerPhone);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<BookingCustomer[] | null>(null);
+  const [email, setEmail] = useState(ct.customerEmail ?? "");
+  const [phone, setPhone] = useState(ct.customerPhone ?? "");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setOpen(false);
+    setQ("");
+    setResults(null);
+  }, [ct.id]);
+  useEffect(() => {
+    setEmail(ct.customerEmail ?? "");
+    setPhone(ct.customerPhone ?? "");
+  }, [ct.customerEmail, ct.customerPhone]);
+  // Debounced: one read-only search per pause in typing.
+  useEffect(() => {
+    if (!open || q.trim().length < 2) return setResults(null);
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/inbox/booking-customers?q=${encodeURIComponent(q.trim())}`, { signal: ctl.signal })
+        .then((r) => r.json())
+        .then((d: { customers?: BookingCustomer[] }) => setResults(d.customers ?? []))
+        .catch(() => {});
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [q, open]);
+
+  async function save(body: { customerEmail?: string | null; customerPhone?: string | null }) {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/inbox/contacts/${ct.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) return void toast.error(data.error ?? "Couldn't link the customer");
+      setOpen(false);
+      setQ("");
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between gap-2"><span className="text-stone-500">Email</span><span className="truncate">{ct.customerEmail ?? "Not linked"}</span></div>
+      <div className="flex justify-between gap-2"><span className="text-stone-500">Phone</span><span>{ct.customerPhone ?? "Not linked"}</span></div>
+      {canEdit && !open && (
+        <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-stone-700 underline dark:text-stone-300">
+          <Link2 className="h-3 w-3" /> {linked ? "Change linked customer" : "Link customer"}
+        </button>
+      )}
+      {open && (
+        <div className="space-y-2 rounded-md border border-stone-200 p-2 dark:border-stone-800">
+          <label className="flex items-center gap-1 rounded-md border border-stone-300 px-2 dark:border-stone-700">
+            <Search className="h-3.5 w-3.5 text-stone-400" />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bookings: name, email, phone, ref" className="w-full bg-transparent py-1 text-xs outline-none" />
+          </label>
+          {results !== null && (
+            results.length === 0 ? (
+              <p className="text-xs text-stone-500">No booking customer matches. Enter their details below instead.</p>
+            ) : (
+              <ul className="max-h-56 space-y-1 overflow-y-auto">
+                {results.map((r) => (
+                  <li key={r.clientEmail}>
+                    <button
+                      disabled={busy}
+                      onClick={() => save({ customerEmail: r.clientEmail, customerPhone: r.clientPhone || null })}
+                      className="w-full rounded px-2 py-1 text-left text-xs hover:bg-stone-100 disabled:opacity-50 dark:hover:bg-stone-800"
+                    >
+                      <div className="font-medium">{r.clientName}</div>
+                      <div className="truncate text-stone-500">{r.clientEmail} · {r.clientPhone}</div>
+                      <div className="text-stone-500">{r.bookingCount} booking{r.bookingCount === 1 ? "" : "s"} · last {formatInTimeZone(new Date(r.lastSessionDate), "Asia/Manila", "MMM d, yyyy")} ({r.lastReferenceCode})</div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save({ customerEmail: email, customerPhone: phone });
+            }}
+            className="space-y-1 border-t border-stone-100 pt-2 dark:border-stone-800"
+          >
+            <p className="text-xs text-stone-500">Or enter what the customer gave in the chat:</p>
+            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Email" className="w-full rounded-md border border-stone-300 bg-transparent px-2 py-1 text-xs outline-none dark:border-stone-700" />
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone, e.g. 0917 123 4567" className="w-full rounded-md border border-stone-300 bg-transparent px-2 py-1 text-xs outline-none dark:border-stone-700" />
+            <div className="flex gap-2">
+              <button disabled={busy} className="rounded-md bg-stone-900 px-2 py-1 text-xs font-medium text-white disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900">Save</button>
+              <button type="button" onClick={() => setOpen(false)} className="text-xs text-stone-500 underline">Cancel</button>
+              {linked && (
+                <button type="button" disabled={busy} onClick={() => save({ customerEmail: null, customerPhone: null })} className="ml-auto text-xs text-red-600 underline">Unlink</button>
+              )}
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detail; onChanged: () => void; onDeleted: () => void }) {
   const { data: session } = useSession();
   const canManage = session?.user.permissions.includes("inbox.manage_settings") ?? false;
@@ -122,11 +234,8 @@ export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detai
 
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Customer details</h3>
-        <dl className="space-y-1">
-          <div className="flex justify-between gap-2"><dt className="text-stone-500">Email</dt><dd className="truncate">{ct.customerEmail ?? "Not linked"}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-stone-500">Phone</dt><dd>{ct.customerPhone ?? "Not linked"}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-stone-500">First message</dt><dd>{fullTime(c.createdAt)}</dd></div>
-        </dl>
+        <LinkCustomer detail={detail} onChanged={onChanged} />
+        <div className="mt-1 flex justify-between gap-2"><span className="text-stone-500">First message</span><span>{fullTime(c.createdAt)}</span></div>
       </section>
 
       <section>
@@ -146,9 +255,9 @@ export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detai
       </section>
 
       <section>
-        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Bookings</h3>
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Bookings{bookings.length ? ` (${bookings.length}${bookings.length === 10 ? "+" : ""})` : ""}</h3>
         {bookings.length === 0 ? (
-          <p className="text-stone-500">{ct.customerEmail || ct.customerPhone ? "No bookings with these details." : "Link an email or phone to see bookings (coming next)."}</p>
+          <p className="text-stone-500">{ct.customerEmail || ct.customerPhone ? "No bookings with these details yet." : "Link the customer above to see their bookings."}</p>
         ) : (
           <ul className="space-y-2">
             {bookings.map((b) => (
