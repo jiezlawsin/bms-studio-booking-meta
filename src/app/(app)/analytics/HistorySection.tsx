@@ -62,7 +62,7 @@ function Stat({ label: l, value, hint }: { label: string; value: string; hint?: 
     <div className="ticket p-3.5">
       <div className="lbl text-card-muted">{l}</div>
       <div className="num mt-1.5 text-[24px] font-extrabold leading-none tracking-tight">{value}</div>
-      {hint && <div className="mt-1.5 text-[11.5px] text-card-muted">{hint}</div>}
+      {hint && <div className="mt-1.5 text-[10px] text-card-muted">{hint}</div>}
     </div>
   );
 }
@@ -86,7 +86,7 @@ export function HistorySection({ h, hist, range, showSpend, money }: {
         </div>
         <div className="ml-auto flex rounded-xl border border-line bg-panel p-0.5">
           {(Object.keys(HISTORY_RANGES) as HistoryRange[]).map((k) => (
-            <Link key={k} href={`/analytics?range=${range}&hist=${k}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase", k === hist ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
+            <Link key={k} href={`/analytics?range=${range}&hist=${k}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase", k === hist ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
               {HISTORY_RANGES[k]}
             </Link>
           ))}

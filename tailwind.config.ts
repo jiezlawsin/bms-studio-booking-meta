@@ -10,6 +10,14 @@ const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      // Compact type scale (jiez, 2026-12-03): everything 2px smaller than Tailwind's default.
+      fontSize: {
+        xs: ["10px", "1.4"],
+        sm: ["12px", "1.4"],
+        base: ["14px", "1.45"],
+        lg: ["16px", "1.35"],
+        xl: ["18px", "1.3"],
+      },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "ui-monospace", "monospace"],

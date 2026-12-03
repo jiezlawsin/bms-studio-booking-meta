@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "ANINAG Inbox", robots: { index: fals
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
-      <body className="bg-bg font-sans text-ink antialiased">
+      <body className="bg-bg font-sans text-base text-ink antialiased">
         <script
           dangerouslySetInnerHTML={{
             __html: `try{var a=localStorage.getItem('admin-theme');if(a==='dark'||((!a||a==='system')&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`,

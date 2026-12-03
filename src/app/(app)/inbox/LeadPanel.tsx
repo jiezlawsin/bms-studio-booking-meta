@@ -45,7 +45,7 @@ function ReplyClock({ detail }: { detail: Detail }) {
           <span className="lbl ml-auto">This chat</span>
         </div>
         <div className={cn("num mt-2 text-[34px] font-bold leading-none", breach ? "text-danger" : "text-accent")}>{breach ? `${formatDuration(-diff)} over` : diff > 3600 ? formatInTimeZone(due, TZ, "h:mm a") : formatDuration(diff)}</div>
-        <p className="mt-1.5 text-[12.5px] text-muted">
+        <p className="mt-1.5 text-[11px] text-muted">
           {breach ? "The reply target passed. This counts as a missed reply in Reply times." : `${first} is waiting. Reply by ${formatInTimeZone(due, TZ, "h:mm a")}${diff > 3600 ? " (chat hours)" : ""}.`}
         </p>
         <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-line">
@@ -63,7 +63,7 @@ function ReplyClock({ detail }: { detail: Detail }) {
         </span>
         <span className="lbl ml-auto">This chat</span>
       </div>
-      <p className="mt-2 text-[12.5px] text-muted">
+      <p className="mt-2 text-[11px] text-muted">
         {paused ? `We replied last${c.lastStaffReplyAt ? ` (${formatInTimeZone(new Date(c.lastStaffReplyAt), TZ, "MMM d, h:mm a")})` : ""}. The reply clock starts again when ${first} writes.` : "Nothing waiting for a reply."}
       </p>
     </div>
@@ -122,11 +122,11 @@ function FieldTile({ k, detail, onSaved, wide }: { k: LeadFieldKey; detail: Deta
             if (e.key === "Enter") void save();
             if (e.key === "Escape") { setVal(f?.value ?? ""); setEditing(false); }
           }}
-          className="mt-1 w-full border-b-[1.5px] border-info bg-transparent text-[13.5px] font-bold text-card-ink outline-none"
+          className="mt-1 w-full border-b-[1.5px] border-info bg-transparent text-[12px] font-bold text-card-ink outline-none"
           placeholder={`Type the ${LEAD_FIELD_LABEL[k].toLowerCase()}`}
         />
       ) : (
-        <button disabled={!canEdit} onClick={() => setEditing(true)} className="mt-1 flex w-full items-center gap-1 text-left text-[13.5px] font-bold disabled:cursor-default" title={canEdit ? "Click to correct" : undefined}>
+        <button disabled={!canEdit} onClick={() => setEditing(true)} className="mt-1 flex w-full items-center gap-1 text-left text-[12px] font-bold disabled:cursor-default" title={canEdit ? "Click to correct" : undefined}>
           <span className={cn("truncate", empty && "font-medium text-card-muted")}>{empty ? (f?.by === "staff" ? "None" : "Not mentioned yet") : f!.value}</span>
           {canEdit && <Pencil className="ml-auto h-3 w-3 shrink-0 text-card-muted opacity-0 transition group-hover:opacity-100" />}
         </button>
@@ -154,7 +154,7 @@ function FollowUpControl({ detail, onSaved }: { detail: Detail; onSaved: () => v
   const overdue = due ? due <= new Date() : false;
   const defaultVal = formatInTimeZone(new Date(Date.now() + 86_400_000), TZ, "yyyy-MM-dd'T'10:00");
   return (
-    <div className={cn("mt-2.5 flex flex-wrap items-center gap-2 rounded-[10px] px-2.5 py-2 text-[12.5px]", closed ? "bg-chip text-card-muted" : overdue ? "bg-[#ffd9da] text-[#8f1d22]" : "bg-[#fff1e4] text-[#8a3f08]")}>
+    <div className={cn("mt-2.5 flex flex-wrap items-center gap-2 rounded-[10px] px-2.5 py-2 text-[11px]", closed ? "bg-chip text-card-muted" : overdue ? "bg-[#ffd9da] text-[#8f1d22]" : "bg-[#fff1e4] text-[#8a3f08]")}>
       <BellRing className="h-3.5 w-3.5 shrink-0" />
       {closed ? (
         <span>No follow-up: this lead is {c.leadStage === "booked" ? "booked" : "lost"}.</span>
@@ -214,13 +214,13 @@ function BookingLinkCard({ detail }: { detail: Detail }) {
         <span className={cn("pill ml-auto", tone)}>{state}</span>
       </div>
       {bl ? (
-        <div className="mt-2 break-all rounded-lg bg-chip px-2.5 py-1.5 font-mono text-[11.5px] dark:bg-chip">{bl.url.replace(/^https?:\/\//, "")}</div>
+        <div className="mt-2 break-all rounded-lg bg-chip px-2.5 py-1.5 font-mono text-[10px] dark:bg-chip">{bl.url.replace(/^https?:\/\//, "")}</div>
       ) : (
-        <p className="mt-2 text-[12.5px] text-card-muted">No link yet. Sending one gives this chat its own code, so the booking ties back here by itself.</p>
+        <p className="mt-2 text-[11px] text-card-muted">No link yet. Sending one gives this chat its own code, so the booking ties back here by itself.</p>
       )}
       <ol className="mt-2.5">
         {steps.map((s, i) => (
-          <li key={i} className={cn("grid grid-cols-[14px_1fr_auto] items-start gap-2 py-1 text-[12.5px]", i <= idx ? "text-card-ink" : "text-card-muted")}>
+          <li key={i} className={cn("grid grid-cols-[14px_1fr_auto] items-start gap-2 py-1 text-[11px]", i <= idx ? "text-card-ink" : "text-card-muted")}>
             <i
               className={cn(
                 "mt-1 h-2.5 w-2.5 rounded-full border-[1.5px] transition-all duration-500",
@@ -245,7 +245,7 @@ function AdSourceCard({ detail }: { detail: Detail }) {
     return (
       <section className="ticket p-3.5">
         <span className="lbl !text-card-muted">Source</span>
-        <p className="mt-1.5 text-[12.5px] text-card-muted">Direct message. Meta sent no ad data for this customer.</p>
+        <p className="mt-1.5 text-[11px] text-card-muted">Direct message. Meta sent no ad data for this customer.</p>
       </section>
     );
   }
@@ -264,7 +264,7 @@ function AdSourceCard({ detail }: { detail: Detail }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/api/media/ad/${ad.adId}`} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} className="h-[72px] w-[72px] shrink-0 rounded-lg bg-chip object-cover" />
         )}
-        <dl className="min-w-0 flex-1 text-[12.5px]">
+        <dl className="min-w-0 flex-1 text-[11px]">
           {[
             ["Campaign", ad.campaignName],
             ["Ad set", ad.adsetName],
@@ -286,13 +286,13 @@ function AdSourceCard({ detail }: { detail: Detail }) {
           ].map(([k, v]) => (
             <div key={k} className="rounded-lg bg-chip px-2 py-1.5">
               <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-card-muted">{k}</span>
-              <b className="num block text-[15px]">{v}</b>
+              <b className="num block text-[13px]">{v}</b>
             </div>
           ))}
           <p className="col-span-3 font-mono text-[9px] uppercase tracking-[0.08em] text-card-muted">Whole campaign, last 30 days</p>
         </div>
       )}
-      <p className="mt-1.5 text-[11px] text-card-muted">First came from this ad {formatInTimeZone(new Date(ad.receivedAt), TZ, "MMM d, h:mm a")}</p>
+      <p className="mt-1.5 text-[10px] text-card-muted">First came from this ad {formatInTimeZone(new Date(ad.receivedAt), TZ, "MMM d, h:mm a")}</p>
     </section>
   );
 }
@@ -322,7 +322,7 @@ function TeamCard({ stats }: { stats: DeskStats | null }) {
           </div>
         ))}
       </div>
-      <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted">
+      <p className="mt-2.5 text-[10px] leading-relaxed text-muted">
         <b className="text-ink">Waiting</b> means the customer wrote last and we&apos;re still inside the target. <b className="text-ink">Breach</b> means the target passed. <b className="text-ink">Waiting on customer</b> means we replied last, so the clock is paused.
       </p>
     </section>
@@ -358,7 +358,7 @@ export function LeadPanel({ detail, stats, onChanged, onDeleted }: { detail: Det
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-card-muted">Intent</span>
           {INTENTS.map((i) => (
-            <span key={i} className={cn("rounded-full px-2 py-0.5 text-[11.5px] transition", intents.has(i) ? "bg-[#e3f4fa] text-[#0e7194]" : "border border-dashed border-card-line text-card-muted")}>
+            <span key={i} className={cn("rounded-full px-2 py-0.5 text-[10px] transition", intents.has(i) ? "bg-[#e3f4fa] text-[#0e7194]" : "border border-dashed border-card-line text-card-muted")}>
               {intents.has(i) && <Check className="mr-0.5 inline h-3 w-3" />}
               {INTENT_LABEL[i]}
             </span>
@@ -373,11 +373,11 @@ export function LeadPanel({ detail, stats, onChanged, onDeleted }: { detail: Det
           <FieldTile k="requests" detail={detail} onSaved={onChanged} wide />
           <div className="rounded-[10px] border border-card-line px-2.5 py-2">
             <div className="flex"><span className="font-mono text-[9px] uppercase tracking-[0.12em] text-card-muted">Last inquiry</span><span className="ml-auto font-mono text-[8.5px] text-info">live</span></div>
-            <div className="mt-1 text-[13.5px] font-bold">{lastInquiry ? formatInTimeZone(new Date(lastInquiry), TZ, "MMM d, h:mm a") : "—"}</div>
+            <div className="mt-1 text-[12px] font-bold">{lastInquiry ? formatInTimeZone(new Date(lastInquiry), TZ, "MMM d, h:mm a") : "—"}</div>
           </div>
           <div className="rounded-[10px] border border-card-line px-2.5 py-2">
             <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-card-muted">First contact</span>
-            <div className="mt-1 text-[13.5px] font-bold">{formatInTimeZone(new Date(c.createdAt), TZ, "MMM d, yyyy")}</div>
+            <div className="mt-1 text-[12px] font-bold">{formatInTimeZone(new Date(c.createdAt), TZ, "MMM d, yyyy")}</div>
           </div>
         </div>
         <p className="mt-2 font-mono text-[9px] uppercase leading-relaxed tracking-[0.08em] text-card-muted">Click a field to correct it. Auto fields keep updating from new messages until edited; the quote shows the message it came from.</p>

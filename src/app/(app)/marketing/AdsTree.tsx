@@ -55,7 +55,7 @@ export function AdsTree({ tree, funnel, showSpend, currency }: { tree: AdsTreeCa
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[860px] text-[13px]">
+      <table className="w-full min-w-[860px] text-[11px]">
         <thead>
           <tr className="lbl text-left">
             <th className="px-2 pb-2 font-medium">Campaign / ad set / ad</th>

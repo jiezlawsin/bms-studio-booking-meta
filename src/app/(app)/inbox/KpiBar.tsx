@@ -30,7 +30,7 @@ export function KpiBar({ stats }: { stats: DeskStats | null }) {
       {cells.map((c) => (
         <div key={c.label} className="flex shrink-0 items-baseline gap-2" title={c.title}>
           <span className="lbl">{c.label}</span>
-          <b className="num text-[15px] font-bold">{c.value}</b>
+          <b className="num text-[13px] font-bold">{c.value}</b>
         </div>
       ))}
     </div>

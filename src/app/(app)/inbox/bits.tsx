@@ -18,7 +18,7 @@ export function Avatar({ name, src, contactId, hasPhoto, size = 32, className }:
     // eslint-disable-next-line @next/next/no-img-element
     <img src={url} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)} className={cn("shrink-0 rounded-full bg-chip object-cover", className)} style={{ width: size, height: size }} />
   ) : (
-    <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-chip font-mono text-[11px] font-semibold text-card-muted", className)} style={{ width: size, height: size }}>
+    <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-chip font-mono text-[10px] font-semibold text-card-muted", className)} style={{ width: size, height: size }}>
       {initials || "?"}
     </span>
   );
