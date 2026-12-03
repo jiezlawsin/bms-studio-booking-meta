@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { cn, shortTime } from "@/lib/utils";
 import { formatDuration, slaState } from "@/lib/sla/engine";
 import type { Platform } from "./types";
+import { STAGE_LABEL, type LeadPriority, type LeadStage } from "@/lib/leads/stages";
 
 export function Avatar({ name, src, size = 36 }: { name: string | null; src: string | null; size?: number }) {
   const initials = (name ?? "?").replace(/^@/, "").split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
@@ -82,6 +83,46 @@ export function SlaChip({ dueAt, warnAt, now, className }: { dueAt: string | nul
   return (
     <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium", SLA_STYLE[state], className)} title={`Reply target: ${due.toLocaleString()}`}>
       {label}
+    </span>
+  );
+}
+
+const STAGE_STYLE: Record<string, string> = {
+  new: "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300",
+  engaged: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
+  asked_price: "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
+  link_sent: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300",
+  booked: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+  quiet: "bg-stone-200 text-stone-500 dark:bg-stone-800 dark:text-stone-400",
+  lost: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
+};
+
+export function StageChip({ stage, byStaff, className }: { stage: LeadStage; byStaff?: boolean; className?: string }) {
+  return (
+    <span className={cn("inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-medium", STAGE_STYLE[stage] ?? STAGE_STYLE.new, className)} title={byStaff ? "Stage set by staff" : "Stage set automatically"}>
+      {STAGE_LABEL[stage] ?? stage}
+      {byStaff && <span aria-hidden> ·✎</span>}
+    </span>
+  );
+}
+
+const PRIORITY_STYLE: Record<LeadPriority, string> = {
+  hot: "bg-red-600 text-white",
+  warm: "bg-amber-400 text-amber-950",
+  cold: "bg-sky-200 text-sky-900 dark:bg-sky-900 dark:text-sky-100",
+};
+const PRIORITY_LABEL: Record<LeadPriority, string> = { hot: "Hot", warm: "Warm", cold: "Cold" };
+const PRIORITY_HINT: Record<LeadPriority, string> = {
+  hot: "Asked price, got the booking link or came from an ad recently: follow up first",
+  warm: "Active in the last 7 days",
+  cold: "Quiet for a while",
+};
+
+export function PriorityBadge({ priority, className }: { priority: LeadPriority | null; className?: string }) {
+  if (!priority) return null;
+  return (
+    <span className={cn("inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold", PRIORITY_STYLE[priority], className)} title={PRIORITY_HINT[priority]}>
+      {PRIORITY_LABEL[priority]}
     </span>
   );
 }

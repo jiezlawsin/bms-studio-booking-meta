@@ -7,6 +7,7 @@ import { metaConfig } from "@/lib/meta/config";
 import { GraphApiError, graphRequest } from "@/lib/meta/graph-client";
 import { visibilityWhere } from "./queries";
 import { slaOnHumanReply } from "@/lib/sla/record";
+import { applyLeadTrigger, mentionsBookingLink } from "@/lib/leads/server";
 import { isTransientSendError, nextSendAttemptAt, replyMode, sendApiFields } from "./reply-window";
 
 export const MAX_REPLY_LENGTH = 2000; // Messenger's text limit
@@ -62,6 +63,8 @@ export async function sendReply(session: Session, conversationId: string, text: 
     await tx.conversation.update({ where: { id: conversationId }, data });
     return m;
   });
+
+  if (mentionsBookingLink(body, conversation.bookingRef)) await applyLeadTrigger(conversationId, { kind: "booking_link_sent" });
 
   const status = await attemptSend(message.id);
   const after = await prisma.message.findUnique({ where: { id: message.id }, select: { errorMessage: true } });

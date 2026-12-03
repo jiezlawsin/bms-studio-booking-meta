@@ -11,6 +11,8 @@ import { SyncButton } from "./SyncButton";
 import { loadFunnel } from "@/lib/attribution/report";
 import { HISTORY_RANGES, loadHistory, type HistoryRange } from "@/lib/marketing/history";
 import { HistorySection } from "./HistorySection";
+import { StageFunnelSection } from "./StageFunnel";
+import { loadStageFunnel } from "@/lib/leads/server";
 
 export const metadata = { title: "Ads (Meta) · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -42,7 +44,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
   const canSync = hasPermission(session, "inbox.manage_settings");
   const range: AdsRange = searchParams.range && searchParams.range in ADS_RANGES ? (searchParams.range as AdsRange) : "30d";
   const r = await loadAdsReport(range);
-  const f = await loadFunnel(r.window.from, r.window.to, r.spendByCampaign, r.campaignNames);
+  const [f, stages] = await Promise.all([loadFunnel(r.window.from, r.window.to, r.spendByCampaign, r.campaignNames), loadStageFunnel(r.window.from, r.window.to)]);
   const cur = r.currency ?? "PHP";
   const money = (n: number | null) => (n === null ? "–" : new Intl.NumberFormat("en-PH", { style: "currency", currency: cur, maximumFractionDigits: n >= 1000 || n === 0 ? 0 : 2 }).format(n));
   const cols: Array<{ label: string; spend?: boolean; get: (t: Totals) => string }> = [
@@ -153,6 +155,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
           </div>
         )}
       </section>
+
+      <StageFunnelSection f={stages} periodLabel={ADS_RANGES[range]} />
 
       <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
         <h2 className="mb-2 font-semibold">Top ads</h2>

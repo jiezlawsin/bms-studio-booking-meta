@@ -21,6 +21,10 @@ export interface ListParams {
   tagId?: string;
   /** waiting = a customer is waiting for a reply; overdue = and the reply target has passed */
   sla?: "waiting" | "overdue";
+  /** Lead stage (src/lib/leads/stages.ts). */
+  stage?: string;
+  /** hot | warm | cold; "followup" = hot or warm and not booked. */
+  priority?: "hot" | "warm" | "cold" | "followup";
   cursor?: string; // ISO lastMessageAt of the last row seen
 }
 
@@ -45,6 +49,8 @@ export async function listConversations(session: Session, p: ListParams) {
         : {},
       p.tagId ? { tags: { some: { tagId: p.tagId } } } : {},
       p.sla === "waiting" ? { slaDueAt: { not: null } } : p.sla === "overdue" ? { slaDueAt: { lte: new Date() } } : {},
+      p.stage ? { leadStage: p.stage } : {},
+      p.priority === "followup" ? { leadPriority: { in: ["hot", "warm"] } } : p.priority ? { leadPriority: p.priority } : {},
       p.cursor ? { lastMessageAt: { lt: new Date(p.cursor) } } : {},
     ],
   };
@@ -81,6 +87,9 @@ export async function listConversations(session: Session, p: ListParams) {
       linked: !!(c.contact.customerEmail || c.contact.customerPhone),
       hasBookings: booked.has(c.contact.id),
       tags: c.tags.map((t) => t.tag),
+      leadStage: c.leadStage,
+      leadStageBy: c.leadStageBy,
+      leadPriority: c.leadPriority,
     })),
     nextCursor: rows.length === 40 ? rows[rows.length - 1].lastMessageAt.toISOString() : null,
   };

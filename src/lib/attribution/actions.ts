@@ -5,6 +5,7 @@ import { visibilityWhere } from "@/lib/inbox/queries";
 import { actorName } from "@/lib/inbox/send";
 import { extractContactDetails, planAttribution } from "./rules";
 import { SIGNAL_LABEL, type Signal } from "./matcher";
+import { applyLeadTrigger, leadAfterUntie } from "@/lib/leads/server";
 
 type Result = { ok: true } | { ok: false; status: number; error: string };
 
@@ -24,7 +25,7 @@ export async function attributeBooking(session: Session, conversationId: string,
   if (plan.method === "manual" && !reason?.trim()) return { ok: false, status: 400, error: "This chat has no ad before the booking. Add a reason to attribute it manually." };
 
   const data = { conversationId, ...plan, reason: reason?.trim() || null, byUserId: session.user.id, byUserName: actorName(session) };
-  await prisma.$transaction(async (tx) => {
+  const movedFrom = await prisma.$transaction(async (tx) => {
     const before = await tx.bookingAttribution.findUnique({ where: { bookingId } });
     await tx.bookingAttribution.upsert({ where: { bookingId }, create: { bookingId, ...data }, update: data });
     await tx.bookingAttributionDismissal.deleteMany({ where: { bookingId, conversationId } });
@@ -38,7 +39,10 @@ export async function attributeBooking(session: Session, conversationId: string,
         after: { bookingRef: booking.referenceCode, method: plan.method, adId: plan.lastTouchAdId },
       },
     });
+    return before && before.conversationId !== conversationId ? before.conversationId : null;
   });
+  await applyLeadTrigger(conversationId, { kind: "booking_tied" });
+  if (movedFrom) await leadAfterUntie(movedFrom);
   return { ok: true };
 }
 
@@ -59,6 +63,7 @@ export async function removeAttribution(session: Session, conversationId: string
       data: { conversationId, type: "unattributed", actorUserId: session.user.id, actorName: actorName(session), before: { method: row.method, adId: row.lastTouchAdId } },
     }),
   ]);
+  await leadAfterUntie(conversationId);
   return { ok: true };
 }
 
@@ -109,6 +114,7 @@ export async function confirmSuggestion(session: Session, suggestionId: string):
       data: { conversationId: s.conversationId, type: "attributed", actorUserId: session.user.id, actorName: actorName(session), after: { bookingRef: booking.referenceCode, method: plan.method, adId: plan.lastTouchAdId, via: "match_finder" } },
     });
   });
+  await applyLeadTrigger(s.conversationId, { kind: "booking_tied" });
   return { ok: true };
 }
 
