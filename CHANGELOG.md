@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0] — 2026-12-03
+
+Meta App Review readiness (round 1: Messenger).
+
+- **"Connect Facebook Page"** on Integration health (`inbox.manage_settings`). Facebook Login (for Business when `META_LOGIN_CONFIG_ID` is set; otherwise by scope) requests `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata` and `pages_messaging`, finds the configured Page among the ones the owner manages, and subscribes it to the six messaging webhook fields. A state cookie guards the callback. The login and Page tokens are used only inside the callback request and are never stored or logged; the Page token used by the inbox stays in `META_SYSTEM_USER_TOKEN`.
+- **Live Page status** on Integration health: the Page's name and whether the app is subscribed to every needed webhook field, read from Meta when the page opens (two small Graph calls; they also count as App Review test calls).
+- New optional env var `META_LOGIN_CONFIG_ID`.
+
 ## [0.4.0] — 2026-12-03
 
 Phase 2, part 2: quick replies, settings and customer bookings.

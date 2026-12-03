@@ -1,7 +1,7 @@
 # Handoff: ANINAG Meta integration
 
 Everything needed to continue this project from the repo alone (for example, in plain Claude Code).
-Last updated: **3 Dec 2026**, at v0.4.0.
+Last updated: **3 Dec 2026**, at v0.5.0.
 
 - Full plan and architecture: [architecture-and-plan.md](architecture-and-plan.md). It's a snapshot of
   the approved plan doc. Where the two differ, this file wins.
@@ -114,6 +114,12 @@ What Meta asks for, and what's ready (v0.3.0):
 | Contact email on those pages | Optional env `PRIVACY_CONTACT_EMAIL` |
 | Screencast | Record in the inbox: a message arriving, a reply, and assign/notes/tags |
 
+
+**Update (jiez, 3 Dec 2026): App Review is now the top priority** so the inbox can be used with real customers as soon as possible. The full guide (permissions to keep or remove, copy-paste answers, screencast script, API test calls, reviewer notes) is the Claude Doc "Meta App Review: ANINAG Inbox" (https://claude.ai/artifact/W44ZzsJM5EBKVv5mXSQo7z). Summary:
+- Round 1: `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement`, `pages_show_list` only. Remove `pages_utility_messaging`, `business_management`, `instagram_manage_events`, `instagram_manage_comments`, `instagram_content_publish`, `instagram_manage_insights`, `ads_management`, and leave the Instagram/ads ones for later rounds.
+- Round 2: Instagram DMs (`instagram_basic`, `instagram_manage_messages`) + Human Agent (the form says it needs `instagram_business_manage_messages`).
+- Round 3: `ads_read` after Phase 4.
+- v0.5.0 adds the "Connect Facebook Page" button so the screencast shows the real permission dialog. Meta setup for it: add the **Facebook Login for Business** product, set Valid OAuth Redirect URI `https://<domain>/api/meta/connect/callback`, create a configuration (User access token, the 4 round-1 permissions) and put its id in `META_LOGIN_CONFIG_ID`. `NEXT_PUBLIC_APP_URL` must be the public domain.
 ## 6. Routines
 
 **Local dev**
