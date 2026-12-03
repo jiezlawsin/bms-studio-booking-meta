@@ -16,7 +16,20 @@ export interface ListItem {
   assignedUserId: string | null;
   assignedUserName: string | null;
   contact: { id: string; name: string | null; username: string | null; profilePicUrl: string | null };
+  /** An email or phone is linked to this contact. */
+  linked: boolean;
+  /** The linked email/phone matches at least one booking. */
+  hasBookings: boolean;
   tags: TagRef[];
+}
+
+export interface BookingCustomer {
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  bookingCount: number;
+  lastSessionDate: string;
+  lastReferenceCode: string;
 }
 
 export interface Attachment { id: string; type: string; metaUrl: string | null; storagePath: string | null }

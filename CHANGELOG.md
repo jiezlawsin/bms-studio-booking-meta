@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0] — 2026-12-03
+
+Phase 2, part 2: quick replies, settings and customer bookings.
+
+- **Quick replies.** Type `/` in the reply box (or press "Quick replies") to pick a saved reply; arrow keys choose, Enter or Tab inserts, Esc closes. `{first_name}` and `{name}` are filled with the customer's name, and the text can be edited before sending.
+- **Settings page** (`/settings`, `inbox.manage_settings`): add, edit and delete quick replies; add, rename, recolour and delete tags. The built-in Qualified tag can only be recoloured.
+- **Link a chat to a booking customer.** In the customer panel, staff (`inbox.reply`) search bookings by name, email, phone or reference and pick the person, or type the email/phone given in the chat. The panel then lists that customer's bookings (status, session date, paid vs total, link to the booking app). Phones match on the last 10 digits, so +63 and 09 formats are the same. Linking is logged in Activity (which fields changed, not the values). Booking data is only read, never changed.
+- **"Booked" marker** in the conversation list for customers with at least one booking. The inbox search also matches a linked email or phone.
+- **Migration** `20261203090000_quick_replies`: adds the `quick_replies` table.
+- Usage: one small bookings query per list load (skipped when nothing on the page is linked) and a debounced search only while a staff member is linking. Quick replies load once per inbox visit.
+
 ## [0.3.0] — 2026-12-03
 
 App Review prerequisites.

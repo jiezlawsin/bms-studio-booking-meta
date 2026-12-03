@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { Session } from "next-auth";
 import { prisma } from "@/lib/prisma";
-import { listActiveStaff } from "@/lib/booking-read";
+import { contactsWithBookings, listActiveStaff } from "@/lib/booking-read";
 
 export const STATUS_FILTERS = ["open", "pending", "resolved", "all"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
@@ -35,6 +35,8 @@ export async function listConversations(session: Session, p: ListParams) {
             OR: [
               { contact: { name: { contains: p.q, mode: "insensitive" } } },
               { contact: { username: { contains: p.q, mode: "insensitive" } } },
+              { contact: { customerEmail: { contains: p.q, mode: "insensitive" } } },
+              { contact: { customerPhone: { contains: p.q } } },
               { lastMessagePreview: { contains: p.q, mode: "insensitive" } },
             ],
           }
@@ -49,12 +51,14 @@ export async function listConversations(session: Session, p: ListParams) {
       orderBy: { lastMessageAt: "desc" },
       take: 40,
       include: {
-        contact: { select: { id: true, name: true, username: true, profilePicUrl: true } },
+        contact: { select: { id: true, name: true, username: true, profilePicUrl: true, customerEmail: true, customerPhone: true } },
         tags: { select: { tag: { select: { id: true, name: true, color: true } } } },
       },
     }),
     listActiveStaff(),
   ]);
+  // One small query per page for the "Booked" marker; skipped when no contact on the page is linked.
+  const booked = await contactsWithBookings(rows.map((r) => r.contact)).catch(() => new Set<string>());
   const names = new Map(staff.map((s) => [s.id, s.name ?? s.email]));
   return {
     conversations: rows.map((c) => ({
@@ -68,7 +72,9 @@ export async function listConversations(session: Session, p: ListParams) {
       lastStaffReplyAt: c.lastStaffReplyAt,
       assignedUserId: c.assignedUserId,
       assignedUserName: c.assignedUserId ? names.get(c.assignedUserId) ?? "Unknown user" : null,
-      contact: c.contact,
+      contact: { id: c.contact.id, name: c.contact.name, username: c.contact.username, profilePicUrl: c.contact.profilePicUrl },
+      linked: !!(c.contact.customerEmail || c.contact.customerPhone),
+      hasBookings: booked.has(c.contact.id),
       tags: c.tags.map((t) => t.tag),
     })),
     nextCursor: rows.length === 40 ? rows[rows.length - 1].lastMessageAt.toISOString() : null,

@@ -1,7 +1,7 @@
 # Handoff: ANINAG Meta integration
 
 Everything needed to continue this project from the repo alone (for example, in plain Claude Code).
-Last updated: **3 Dec 2026**, at v0.3.0.
+Last updated: **3 Dec 2026**, at v0.4.0.
 
 - Full plan and architecture: [architecture-and-plan.md](architecture-and-plan.md). It's a snapshot of
   the approved plan doc. Where the two differ, this file wins.
@@ -52,7 +52,7 @@ a separate repo). Priorities, in order:
 | --- | --- | --- |
 | 0 | Meta setup (owner): Business Verification, developer app, IG Professional and linked to the Page, personal staff logins | Developer app done. Verification, IG link check and staff logins are still to do |
 | 1 | Foundation + receive-only inbox | **Done** (v0.1.0, PR #1 merged into `develop`). Tested end to end locally against the dev DB |
-| 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | **Part 1 done (v0.2.0):** replies, echo matching, assign/status, notes, tags. **Still to do:** quick replies, a tag settings page, media copy, booking draft from chat (needs a booking-app endpoint), go-live backfill, Instagram replies |
+| 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | **Part 1 done (v0.2.0):** replies, echo matching, assign/status, notes, tags. **Part 2 so far (v0.4.0):** quick replies with `/`, Settings page (quick replies, tags), link a chat to a booking customer (search bookings or enter email/phone) with their bookings in the sidebar and a "Booked" marker in the list. **Still to do:** booking draft from chat (needs a booking-app endpoint), go-live backfill, Instagram replies. **On hold (jiez, 3 Dec):** media copy to storage; Meta's own photo links are enough for now |
 | 3 | SLA engine: pure engine, locked SLA tables, chat-hours settings, countdown chips, sweep cron + alerts, SLA dashboard | — |
 | 4 | Ads analytics: ads sync cron, backfill, marketing pages, `marketing.*` permissions | — |
 | 5 | Attribution: referrals, booking links with a conversation token, identity suggestions, manual attribution, ROAS report | — |
@@ -165,7 +165,7 @@ features) and adds a `CHANGELOG.md` entry. Ask the owner before committing and p
    In Development mode, only app-role users' messages arrive.
 3. **Booking-app PR** (studio-booking): add the `inbox.*` keys to its `permissions.ts` so they show on
    the Roles page. Create personal staff logins.
-4. **Phase 2, part 2:** quick replies with a `/` shortcut, a tags/quick-replies settings page, media copy to a private bucket, "Create booking draft" from a chat (needs a small secret-protected endpoint in studio-booking), and the go-live backfill.
+4. **Phase 2, part 2 (rest):** "Create booking draft" from a chat (needs a small secret-protected endpoint in studio-booking) and the go-live backfill. Quick replies, the Settings page and customer linking shipped in v0.4.0 (migration `20261203090000_quick_replies`). Media copy is on hold by jiez's choice.
 5. Later: booking-app touchpoints (alert widget, badge, cards) and the SSO PR.
 
 ## 8. Gotchas learned

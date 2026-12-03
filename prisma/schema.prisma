@@ -240,3 +240,17 @@ model ConversationTag {
   @@index([tagId])
   @@map("conversation_tags")
 }
+
+/// Canned replies staff insert with "/shortcut" in the reply box. Managed on the settings page
+/// (inbox.manage_settings). `{first_name}` and `{name}` are filled from the contact on insert.
+model QuickReply {
+  id              String   @id @default(cuid())
+  shortcut        String   @unique
+  title           String
+  body            String
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("quick_replies")
+}

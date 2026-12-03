@@ -173,6 +173,7 @@ export function InboxClient() {
                   </div>
                   <div className="mt-1 flex items-center gap-1 text-[11px] text-stone-400">
                     <span className="truncate">{c.assignedUserName ? `Assigned to ${c.assignedUserName}` : "Unassigned"}</span>
+                    {c.hasBookings && <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" title="Has bookings with us">Booked</span>}
                     {c.tags.slice(0, 3).map((t) => <TagChip key={t.id} name={t.name} color={t.color} />)}
                   </div>
                 </div>
@@ -203,7 +204,10 @@ export function InboxClient() {
         <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-stone-200 dark:border-stone-800 xl:block">
           <ContactSidebar
             detail={detail}
-            onChanged={() => selectedRef.current && void loadDetail(selectedRef.current, false)}
+            onChanged={() => {
+              void loadList();
+              if (selectedRef.current) void loadDetail(selectedRef.current, false);
+            }}
             onDeleted={() => {
               setSelectedId(null);
               void loadList();

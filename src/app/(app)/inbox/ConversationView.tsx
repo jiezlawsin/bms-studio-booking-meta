@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { ArrowLeft, FileText, Megaphone, RotateCw, StickyNote } from "lucide-react";
+import { ArrowLeft, FileText, Megaphone, RotateCw, StickyNote, Zap } from "lucide-react";
 import { cn, fullTime, windowLeft } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
 import type { Detail, Message, Note, Status } from "./types";
 import { Avatar, PlatformBadge, STATUS_STYLE, TagChip } from "./bits";
+import { fillQuickReply, matchQuickReplies, slashQuery, type QuickReplyLike } from "@/lib/inbox/quick-replies";
 
 const SENDER_LABEL: Record<Message["sender"], string> = {
   customer: "",
@@ -61,6 +62,16 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const clientId = useRef(newClientId());
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [quickReplies, setQuickReplies] = useState<QuickReplyLike[]>([]);
+  const [pick, setPick] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/inbox/quick-replies")
+      .then((r) => (r.ok ? r.json() : { quickReplies: [] }))
+      .then((d: { quickReplies?: QuickReplyLike[] }) => setQuickReplies(d.quickReplies ?? []))
+      .catch(() => {});
+  }, []);
   const count = (detail?.conversation.messages.length ?? 0) + (detail?.conversation.notes.length ?? 0);
   // Braces matter: newer browsers return a Promise from scrollIntoView, which React would treat as a cleanup.
   useEffect(() => {
@@ -77,6 +88,15 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
   const left = windowLeft(detail.replyModeEndsAt);
   const replyClosed = detail.replyMode === "closed";
   let lastDay = "";
+  const query = mode === "reply" && dismissed !== draft ? slashQuery(draft) : null;
+  const suggestions = query === null ? [] : matchQuickReplies(query, quickReplies);
+  const picked = suggestions[Math.min(pick, suggestions.length - 1)];
+
+  function insertQuickReply(r: QuickReplyLike) {
+    setDraft(fillQuickReply(r.body, c.contact.name ?? c.contact.username));
+    setPick(0);
+    requestAnimationFrame(() => box.current?.focus());
+  }
 
   const timeline: TimelineItem[] = [
     ...c.messages.map((m) => ({ kind: "message" as const, at: m.sentAt, m })),
@@ -248,6 +268,19 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
                   {k === "reply" ? "Reply" : "Internal note"}
                 </button>
               ))}
+              {mode === "reply" && !replyClosed && (
+                <button
+                  onClick={() => {
+                    setDraft("/");
+                    setDismissed(null);
+                    box.current?.focus();
+                  }}
+                  title="Quick replies (type /)"
+                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  <Zap className="h-3 w-3" /> Quick replies
+                </button>
+              )}
               <span className={cn("ml-auto", replyClosed ? "text-red-600" : detail.replyMode === "human_agent" ? "text-amber-700 dark:text-amber-400" : "text-stone-500")}>
                 {replyClosed
                   ? "Reply window closed (7 days since the customer's last message)"
@@ -256,11 +289,53 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
                     : `Reply window: ${left}`}
               </span>
             </div>
-            <div className="flex items-end gap-2">
+            <div className="relative flex items-end gap-2">
+              {query !== null && (
+                <div className="absolute bottom-full left-0 z-10 mb-1 w-full max-w-md overflow-hidden rounded-md border border-stone-200 bg-white text-sm shadow-lg dark:border-stone-700 dark:bg-stone-900">
+                  {suggestions.length === 0 ? (
+                    <p className="px-3 py-2 text-xs text-stone-500">
+                      {quickReplies.length === 0 ? "No quick replies yet. Add them in Settings." : `No quick reply matches /${query}`}
+                    </p>
+                  ) : (
+                    suggestions.map((r) => (
+                      <button
+                        key={r.id}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          insertQuickReply(r);
+                        }}
+                        className={cn("block w-full px-3 py-1.5 text-left", r === picked ? "bg-stone-100 dark:bg-stone-800" : "hover:bg-stone-50 dark:hover:bg-stone-800/60")}
+                      >
+                        <span className="font-medium">/{r.shortcut}</span> <span className="text-stone-500">· {r.title}</span>
+                        <span className="block truncate text-xs text-stone-500">{r.body}</span>
+                      </button>
+                    ))
+                  )}
+                  <p className="border-t border-stone-100 px-3 py-1 text-[11px] text-stone-400 dark:border-stone-800">↑↓ to choose · Enter or Tab to insert · Esc to close</p>
+                </div>
+              )}
               <textarea
+                ref={box}
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setPick(0);
+                }}
                 onKeyDown={(e) => {
+                  if (query !== null) {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      return setDismissed(draft);
+                    }
+                    if (suggestions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                      e.preventDefault();
+                      return setPick((p) => (p + (e.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);
+                    }
+                    if (picked && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing))) {
+                      e.preventDefault();
+                      return insertQuickReply(picked);
+                    }
+                  }
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     void submit();
@@ -269,7 +344,7 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
                 disabled={busy || (mode === "reply" && replyClosed)}
                 rows={2}
                 maxLength={mode === "reply" ? 2000 : 4000}
-                placeholder={mode === "note" ? "Note for the team (the customer never sees this)" : replyClosed ? "Wait for the customer to message again" : "Type a reply. Enter sends, Shift+Enter for a new line"}
+                placeholder={mode === "note" ? "Note for the team (the customer never sees this)" : replyClosed ? "Wait for the customer to message again" : "Type a reply, or / for quick replies. Enter sends, Shift+Enter for a new line"}
                 className={cn(
                   "flex-1 resize-none rounded-md border px-3 py-2 text-sm outline-none disabled:opacity-60",
                   mode === "note" ? "border-amber-300 bg-amber-50 focus:border-amber-500 dark:border-amber-800 dark:bg-amber-950/40" : "border-stone-300 bg-white focus:border-stone-500 dark:border-stone-700 dark:bg-stone-900"

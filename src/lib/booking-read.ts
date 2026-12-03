@@ -1,4 +1,6 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { normalizeEmail, phoneKey, searchTerms } from "./inbox/customer-link";
 
 /**
  * Read-only access to studio-booking data, through the views created by
@@ -68,8 +70,9 @@ export interface BookingSummary {
 
 /** Bookings whose email or phone a staff member has confirmed for this contact. */
 export async function bookingsForContact(email: string | null, phone: string | null): Promise<BookingSummary[]> {
-  if (!email && !phone) return [];
-  const digits = phone ? phone.replace(/\D/g, "").slice(-10) : null;
+  const digits = phoneKey(phone);
+  email = normalizeEmail(email);
+  if (!email && !digits) return [];
   return prisma.$queryRaw<BookingSummary[]>`
     SELECT id, "referenceCode", status, "clientName", "clientEmail", "clientPhone", "sessionDate", "startTime",
            "packageName", "totalAmount"::text AS "totalAmount", "amountPaid"::text AS "amountPaid"
@@ -78,4 +81,60 @@ export async function bookingsForContact(email: string | null, phone: string | n
       AND ((${email}::text IS NOT NULL AND lower("clientEmail") = lower(${email}))
         OR (${digits}::text IS NOT NULL AND right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) = ${digits}))
     ORDER BY "sessionDate" DESC LIMIT 10`;
+}
+
+export interface BookingCustomer {
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  bookingCount: number;
+  lastSessionDate: Date;
+  lastReferenceCode: string;
+}
+
+/**
+ * Customer search for linking a chat: matches name, email, phone or booking reference and groups
+ * bookings by email, newest first. One indexed-or-small scan of the bookings view per search;
+ * the UI debounces typing, so this runs a few times per link at most.
+ */
+export async function searchBookingCustomers(raw: string): Promise<BookingCustomer[]> {
+  const terms = searchTerms(raw);
+  if (!terms) return [];
+  const like = `%${terms.text.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const phoneMatch = terms.phone
+    ? Prisma.sql`OR right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) = ${terms.phone}`
+    : Prisma.empty;
+  const rows = await prisma.$queryRaw<(Omit<BookingCustomer, "bookingCount"> & { bookingCount: bigint })[]>`
+    SELECT DISTINCT ON (lower("clientEmail"))
+           "clientName", "clientEmail", "clientPhone", "sessionDate" AS "lastSessionDate", "referenceCode" AS "lastReferenceCode",
+           count(*) OVER (PARTITION BY lower("clientEmail")) AS "bookingCount"
+    FROM meta.booking_bookings
+    WHERE "isArchived" = false
+      AND (lower("clientName") LIKE ${like} OR lower("clientEmail") LIKE ${like} OR lower("referenceCode") LIKE ${like} ${phoneMatch})
+    ORDER BY lower("clientEmail"), "sessionDate" DESC
+    LIMIT 8`;
+  return rows
+    .map((r) => ({ ...r, bookingCount: Number(r.bookingCount) }))
+    .sort((a, b) => new Date(b.lastSessionDate).getTime() - new Date(a.lastSessionDate).getTime());
+}
+
+/**
+ * Which of these linked contacts have at least one booking, for the "Booked" marker in the list.
+ * One query per list page; contacts without an email or phone are skipped without touching the DB.
+ */
+export async function contactsWithBookings(contacts: { id: string; customerEmail: string | null; customerPhone: string | null }[]): Promise<Set<string>> {
+  const keyed = contacts
+    .map((c) => ({ id: c.id, email: normalizeEmail(c.customerEmail), phone: phoneKey(c.customerPhone) }))
+    .filter((c) => c.email || c.phone);
+  if (!keyed.length) return new Set();
+  const emails = Array.from(new Set(keyed.map((c) => c.email).filter((e): e is string => !!e)));
+  const phones = Array.from(new Set(keyed.map((c) => c.phone).filter((p): p is string => !!p)));
+  const rows = await prisma.$queryRaw<{ email: string | null; phone: string | null }[]>`
+    SELECT DISTINCT lower("clientEmail") AS email, right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) AS phone
+    FROM meta.booking_bookings
+    WHERE "isArchived" = false
+      AND (lower("clientEmail") = ANY(${emails}::text[]) OR right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) = ANY(${phones}::text[]))`;
+  const hitEmails = new Set(rows.map((r) => r.email));
+  const hitPhones = new Set(rows.map((r) => r.phone));
+  return new Set(keyed.filter((c) => (c.email && hitEmails.has(c.email)) || (c.phone && hitPhones.has(c.phone))).map((c) => c.id));
 }
