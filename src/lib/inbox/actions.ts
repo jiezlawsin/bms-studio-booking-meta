@@ -5,6 +5,7 @@ import { broadcastInbox } from "@/lib/realtime";
 import { findStaffById } from "@/lib/booking-read";
 import { visibilityWhere } from "./queries";
 import { actorName } from "./send";
+import { slaOnResolved } from "@/lib/sla/record";
 
 type ActionResult = { ok: true } | { ok: false; status: number; error: string };
 
@@ -41,12 +42,14 @@ export async function setConversationStatus(session: Session, id: string, status
   const c = await visible(session, id);
   if (!c) return notFound;
   if (c.status === status) return { ok: true };
-  await prisma.$transaction([
-    prisma.conversation.update({ where: { id }, data: { status, ...(status === "resolved" ? { unreadCount: 0 } : {}) } }),
-    prisma.conversationEvent.create({
+  await prisma.$transaction(async (tx) => {
+    await tx.conversation.update({ where: { id }, data: { status, ...(status === "resolved" ? { unreadCount: 0 } : {}) } });
+    await tx.conversationEvent.create({
       data: { conversationId: id, type: "status_changed", actorUserId: session.user.id, actorName: actorName(session), before: { status: c.status }, after: { status } },
-    }),
-  ]);
+    });
+    // Resolving stops the reply timer; the next customer message starts a new SLA cycle.
+    if (status === "resolved") await slaOnResolved(tx, id, new Date());
+  });
   await notify(id, c.platform);
   return { ok: true };
 }

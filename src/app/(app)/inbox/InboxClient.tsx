@@ -8,7 +8,7 @@ import { useInboxRealtime } from "./useInboxRealtime";
 import type { Detail, ListItem, Platform, TagRef } from "./types";
 import { ConversationView } from "./ConversationView";
 import { ContactSidebar } from "./ContactSidebar";
-import { Avatar, PlatformBadge, TagChip } from "./bits";
+import { Avatar, PlatformBadge, SlaChip, TagChip, useNow } from "./bits";
 
 const STATUS_TABS = [
   { key: "open", label: "Open" },
@@ -24,6 +24,8 @@ export function InboxClient() {
   const [platform, setPlatform] = useState<Platform | "">("");
   const [scope, setScope] = useState<"all" | "mine" | "unassigned">("all");
   const [tag, setTag] = useState("");
+  const [sla, setSla] = useState<"" | "waiting" | "overdue">("");
+  const now = useNow();
   const [tags, setTags] = useState<TagRef[]>([]);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
@@ -46,8 +48,9 @@ export function InboxClient() {
     if (scope === "unassigned") p.set("unassigned", "1");
     if (query) p.set("q", query);
     if (tag) p.set("tag", tag);
+    if (sla) p.set("sla", sla);
     return `/api/inbox/conversations?${p}`;
-  }, [status, platform, scope, query, tag]);
+  }, [status, platform, scope, query, tag, sla]);
 
   useEffect(() => {
     void fetch("/api/inbox/tags", { cache: "no-store" })
@@ -127,19 +130,24 @@ export function InboxClient() {
               </button>
             ))}
           </div>
-          <div className="flex gap-2">
-            <select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} className="flex-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900">
+          <div className="grid grid-cols-2 gap-2">
+            <select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900">
               <option value="all">Everyone&apos;s</option>
               <option value="mine">Assigned to me</option>
               <option value="unassigned">Unassigned</option>
             </select>
-            <select value={platform} onChange={(e) => setPlatform(e.target.value as Platform | "")} className="flex-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900">
+            <select value={platform} onChange={(e) => setPlatform(e.target.value as Platform | "")} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900">
               <option value="">FB + IG</option>
               <option value="messenger">Messenger</option>
               <option value="instagram">Instagram</option>
             </select>
+            <select value={sla} onChange={(e) => setSla(e.target.value as typeof sla)} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" aria-label="Reply state">
+              <option value="">Any reply state</option>
+              <option value="waiting">Waiting for reply</option>
+              <option value="overdue">Overdue</option>
+            </select>
             {tags.length > 0 && (
-              <select value={tag} onChange={(e) => setTag(e.target.value)} className="flex-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" aria-label="Tag">
+              <select value={tag} onChange={(e) => setTag(e.target.value)} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" aria-label="Tag">
                 <option value="">Any tag</option>
                 {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
@@ -169,7 +177,8 @@ export function InboxClient() {
                   </div>
                   <div className="mt-0.5 flex items-center gap-2">
                     <span className={cn("truncate text-xs", c.unreadCount > 0 ? "text-stone-800 dark:text-stone-200" : "text-stone-500")}>{c.lastMessagePreview ?? ""}</span>
-                    {c.unreadCount > 0 && <span className="ml-auto rounded-full bg-orange-600 px-1.5 text-[11px] font-semibold text-white">{c.unreadCount}</span>}
+                    <SlaChip dueAt={c.slaDueAt} warnAt={c.slaWarnAt} now={now} className="ml-auto" />
+                    {c.unreadCount > 0 && <span className="rounded-full bg-orange-600 px-1.5 text-[11px] font-semibold text-white">{c.unreadCount}</span>}
                   </div>
                   <div className="mt-1 flex items-center gap-1 text-[11px] text-stone-400">
                     <span className="truncate">{c.assignedUserName ? `Assigned to ${c.assignedUserName}` : "Unassigned"}</span>

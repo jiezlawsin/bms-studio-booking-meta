@@ -1,4 +1,7 @@
-import { cn } from "@/lib/utils";
+"use client";
+import { useEffect, useState } from "react";
+import { cn, shortTime } from "@/lib/utils";
+import { formatDuration, slaState } from "@/lib/sla/engine";
 import type { Platform } from "./types";
 
 export function Avatar({ name, src, size = 36 }: { name: string | null; src: string | null; size?: number }) {
@@ -47,4 +50,38 @@ const TAG_STYLE: Record<string, string> = {
 
 export function TagChip({ name, color, className }: { name: string; color: string; className?: string }) {
   return <span className={cn("inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-medium", TAG_STYLE[color] ?? TAG_STYLE.stone, className)}>{name}</span>;
+}
+
+/** Re-renders every `ms` so countdowns move without refetching. */
+export function useNow(ms = 15_000): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+const SLA_STYLE = {
+  ok: "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300",
+  warning: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  overdue: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+} as const;
+
+/**
+ * Reply countdown for a waiting customer, computed in the browser from the due time the server
+ * already sent (no polling). Long waits (e.g. overnight, outside chat hours) show the due time.
+ */
+export function SlaChip({ dueAt, warnAt, now, className }: { dueAt: string | null; warnAt: string | null; now: Date; className?: string }) {
+  if (!dueAt) return null;
+  const due = new Date(dueAt);
+  const state = slaState(now, warnAt ? new Date(warnAt) : null, due)!;
+  const diff = Math.round((due.getTime() - now.getTime()) / 1000);
+  const label =
+    state === "overdue" ? `Overdue ${formatDuration(-diff)}` : diff > 3600 ? `Reply by ${shortTime(due, now)}` : `Reply in ${formatDuration(diff)}`;
+  return (
+    <span className={cn("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium", SLA_STYLE[state], className)} title={`Reply target: ${due.toLocaleString()}`}>
+      {label}
+    </span>
+  );
 }

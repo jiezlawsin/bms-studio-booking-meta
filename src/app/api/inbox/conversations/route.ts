@@ -12,6 +12,7 @@ const Query = z.object({
   unassigned: z.literal("1").optional(),
   q: z.string().trim().max(100).optional(),
   tag: z.string().max(40).optional(),
+  sla: z.enum(["waiting", "overdue"]).optional(),
   cursor: z.string().datetime().optional(),
 });
 
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
     unassigned: !!q.unassigned,
     q: q.q || undefined,
     tagId: q.tag || undefined,
+    sla: q.sla,
     cursor: q.cursor,
   });
   return NextResponse.json(data);

@@ -174,10 +174,91 @@ function QuickRepliesSection() {
   );
 }
 
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+type DayKey = "0" | "1" | "2" | "3" | "4" | "5" | "6";
+type Hours = Record<DayKey, { open: string; close: string } | null>;
+interface SlaSettingsRow { firstResponseMinutes: number; nextResponseMinutes: number; warnPercent: number; chatHours: Hours | null }
+
+const allDays = (v: { open: string; close: string } | null): Hours =>
+  Object.fromEntries(DAYS.map((_, i) => [String(i), v])) as Hours;
+
+function SlaSection() {
+  const [s, setS] = useState<SlaSettingsRow | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    fetch("/api/sla/settings").then((r) => r.json()).then((d: { settings: SlaSettingsRow }) => setS(d.settings)).catch(() => setS(null));
+  }, []);
+  if (!s) return <section className="rounded-lg border border-stone-200 p-4 text-sm text-stone-500 dark:border-stone-800">Loading reply targets…</section>;
+
+  const hours = s.chatHours;
+  const setDay = (k: DayKey, v: { open: string; close: string } | null) => setS({ ...s, chatHours: { ...(hours ?? allDays(null)), [k]: v } });
+  const num = (v: string) => Math.max(0, Math.round(Number(v) || 0));
+
+  async function save() {
+    if (!s) return;
+    setSaving(true);
+    if (await call("/api/sla/settings", "PUT", s)) toast.success("Reply targets saved. New chats use them from now on.");
+    setSaving(false);
+  }
+
+  return (
+    <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+      <h2 className="font-semibold">Reply targets (SLA)</h2>
+      <p className="mb-3 text-sm text-stone-500">How fast a customer should get a human reply. The timer only runs during chat hours. Changes apply to new messages; timers already running keep their due time.</p>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <label className="text-sm">First reply within (min)
+          <input type="number" min={1} value={s.firstResponseMinutes} onChange={(e) => setS({ ...s, firstResponseMinutes: num(e.target.value) })} className={cn(input, "mt-1 w-full")} />
+        </label>
+        <label className="text-sm">Later replies within (min)
+          <input type="number" min={1} value={s.nextResponseMinutes} onChange={(e) => setS({ ...s, nextResponseMinutes: num(e.target.value) })} className={cn(input, "mt-1 w-full")} />
+        </label>
+        <label className="text-sm">Warn at (% of target)
+          <input type="number" min={10} max={100} value={s.warnPercent} onChange={(e) => setS({ ...s, warnPercent: num(e.target.value) })} className={cn(input, "mt-1 w-full")} />
+        </label>
+      </div>
+      <div className="mb-2 flex items-center gap-3 text-sm">
+        <span className="font-medium">Chat hours (Manila time)</span>
+        <label className="flex items-center gap-1 text-stone-600 dark:text-stone-400">
+          <input type="checkbox" checked={!hours} onChange={(e) => setS({ ...s, chatHours: e.target.checked ? null : allDays({ open: "09:00", close: "21:00" }) })} />
+          24/7
+        </label>
+      </div>
+      {hours && (
+        <ul className="mb-4 space-y-1">
+          {DAYS.map((d, i) => {
+            const k = String(i) as DayKey;
+            const v = hours[k];
+            return (
+              <li key={k} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-24">{d}</span>
+                <label className="flex items-center gap-1 text-stone-600 dark:text-stone-400">
+                  <input type="checkbox" checked={!!v} onChange={(e) => setDay(k, e.target.checked ? { open: "09:00", close: "21:00" } : null)} />
+                  Open
+                </label>
+                {v ? (
+                  <>
+                    <input type="time" value={v.open} onChange={(e) => setDay(k, { ...v, open: e.target.value })} className={input} />
+                    <span>to</span>
+                    <input type="time" value={v.close === "24:00" ? "23:59" : v.close} onChange={(e) => setDay(k, { ...v, close: e.target.value })} className={input} />
+                  </>
+                ) : (
+                  <span className="text-stone-400">Closed (timer paused)</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <button onClick={save} disabled={saving} className={primary}>Save reply targets</button>
+    </section>
+  );
+}
+
 export function SettingsClient() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 overflow-y-auto p-4 md:p-8">
       <h1 className="text-xl font-semibold">Inbox settings</h1>
+      <SlaSection />
       <QuickRepliesSection />
       <TagsSection />
     </div>

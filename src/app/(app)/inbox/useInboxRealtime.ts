@@ -49,6 +49,21 @@ export function useInboxRealtime(onChange: (conversationId: string) => void) {
           }
         }
       })
+      .on("broadcast", { event: "sla_alert" }, ({ payload }) => {
+        const p = payload as { level: "warning" | "breach"; conversationId: string; platform: string };
+        cb.current(p.conversationId);
+        const where = p.platform === "instagram" ? "Instagram" : "Messenger";
+        const text = p.level === "breach" ? `A ${where} customer is past the reply target` : `A ${where} customer needs a reply soon`;
+        if (p.level === "breach") toast.error(text, { id: `sla-${p.conversationId}` });
+        else toast.warning(text, { id: `sla-${p.conversationId}` });
+        if (isLeader.current) {
+          playChime();
+          if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
+            const n = new Notification(p.level === "breach" ? "Reply overdue" : "Reply needed soon", { body: where, tag: `sla-${p.conversationId}` });
+            n.onclick = () => window.focus();
+          }
+        }
+      })
       .subscribe((status) => setConnected(status === "SUBSCRIBED"));
     return () => {
       void sb.removeChannel(channel);

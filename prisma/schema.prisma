@@ -96,6 +96,11 @@ model Conversation {
   lastStaffReplyAt      DateTime?
   // True for threads pulled in by the go-live backfill: excluded from SLA statistics.
   isImported            Boolean            @default(false)
+  // SLA: current cycle number and the open obligation's times (null = nothing waiting for a reply).
+  // Copied here so the inbox list can show countdowns and filter without a join.
+  slaCycle              Int                @default(0)
+  slaDueAt              DateTime?
+  slaWarnAt             DateTime?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
@@ -104,11 +109,13 @@ model Conversation {
   events   ConversationEvent[]
   notes    ConversationNote[]
   tags     ConversationTag[]
+  slaObligations SlaObligation[]
 
   @@unique([platform, contactId])
   @@index([status, lastMessageAt(sort: Desc)])
   @@index([assignedUserId, status])
   @@index([lastMessageAt(sort: Desc)])
+  @@index([slaDueAt])
   @@map("conversations")
 }
 
@@ -253,4 +260,58 @@ model QuickReply {
   updatedAt       DateTime @updatedAt
 
   @@map("quick_replies")
+}
+
+enum SlaKind {
+  first
+  subsequent
+}
+
+/// One "customer is waiting for a reply" period. Opened by the first customer message after the
+/// last human reply, closed by the next human reply (or by resolving the chat). A DB trigger
+/// blocks UPDATE once closedAt is set, so history can't be rewritten.
+model SlaObligation {
+  id                    String    @id @default(cuid())
+  conversationId        String
+  kind                  SlaKind
+  cycle                 Int
+  openedAt              DateTime
+  openedByMessageId     String?
+  targetSeconds         Int
+  dueAt                 DateTime
+  warnAt                DateTime
+  assignedUserIdAtOpen  String?
+  closedAt              DateTime?
+  closeReason           String? // reply | resolved
+  closedByMessageId     String?
+  responder             String? // staff | business_suite
+  respondingUserId      String? // studio-booking users.id when responder = staff
+  assignedUserIdAtClose String?
+  wallSeconds           Int?
+  businessSeconds       Int?
+  breached              Boolean?
+  warnedAt              DateTime?
+  breachAlertedAt       DateTime?
+  createdAt             DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, closedAt])
+  @@index([closedAt, dueAt])
+  @@index([closedAt, warnAt])
+  @@index([openedAt])
+  @@map("sla_obligations")
+}
+
+/// Single row (id = "default"): response targets and chat hours. Changes apply to new obligations only.
+model SlaSettings {
+  id                   String   @id @default("default")
+  firstResponseMinutes Int      @default(5)
+  nextResponseMinutes  Int      @default(10)
+  warnPercent          Int      @default(80)
+  chatHours            Json? // ChatHours (src/lib/sla/engine.ts); null = 24/7
+  updatedByUserId      String?
+  updatedAt            DateTime @updatedAt
+
+  @@map("sla_settings")
 }

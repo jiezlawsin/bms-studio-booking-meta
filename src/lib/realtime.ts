@@ -10,7 +10,8 @@ export const INBOX_CHANNEL = "meta-inbox";
 
 export type InboxBroadcast =
   | { type: "conversation_updated"; conversationId: string; platform: string; inbound: boolean }
-  | { type: "counts"; unassigned: number; unread: number };
+  | { type: "counts"; unassigned: number; unread: number }
+  | { type: "sla_alert"; level: "warning" | "breach"; conversationId: string; platform: string };
 
 export async function broadcastInbox(payload: InboxBroadcast): Promise<void> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

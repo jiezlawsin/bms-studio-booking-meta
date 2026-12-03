@@ -6,7 +6,7 @@ import { ArrowLeft, FileText, Megaphone, RotateCw, StickyNote, Zap } from "lucid
 import { cn, fullTime, windowLeft } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
 import type { Detail, Message, Note, Status } from "./types";
-import { Avatar, PlatformBadge, STATUS_STYLE, TagChip } from "./bits";
+import { Avatar, PlatformBadge, SlaChip, STATUS_STYLE, TagChip, useNow } from "./bits";
 import { fillQuickReply, matchQuickReplies, slashQuery, type QuickReplyLike } from "@/lib/inbox/quick-replies";
 
 const SENDER_LABEL: Record<Message["sender"], string> = {
@@ -55,6 +55,7 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
   const perms = session?.user.permissions ?? [];
   const me = session?.user.id;
   const canReply = perms.includes("inbox.reply");
+  const now = useNow();
   const canAssign = perms.includes("inbox.assign");
 
   const bottom = useRef<HTMLDivElement>(null);
@@ -147,6 +148,7 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
             <span className="truncate font-medium">{name}</span>
             <PlatformBadge platform={c.platform} />
             {c.tags.map((t) => <TagChip key={t.id} name={t.name} color={t.color} />)}
+            <SlaChip dueAt={c.slaDueAt} warnAt={c.slaWarnAt} now={now} />
           </div>
           <div className="text-xs text-stone-500">{c.assignedUserId ? `Assigned to ${staffNames[c.assignedUserId] ?? "Unknown user"}` : "Unassigned"}</div>
         </div>

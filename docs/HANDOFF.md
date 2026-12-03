@@ -53,7 +53,7 @@ a separate repo). Priorities, in order:
 | 0 | Meta setup (owner): Business Verification, developer app, IG Professional and linked to the Page, personal staff logins | Developer app done. Verification, IG link check and staff logins are still to do |
 | 1 | Foundation + receive-only inbox | **Done** (v0.1.0, PR #1 merged into `develop`). Tested end to end locally against the dev DB |
 | 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | **Part 1 done (v0.2.0):** replies, echo matching, assign/status, notes, tags. **Part 2 so far (v0.4.0):** quick replies with `/`, Settings page (quick replies, tags), link a chat to a booking customer (search bookings or enter email/phone) with their bookings in the sidebar and a "Booked" marker in the list. **Still to do:** booking draft from chat (needs a booking-app endpoint), go-live backfill, Instagram replies. **On hold (jiez, 3 Dec):** media copy to storage; Meta's own photo links are enough for now |
-| 3 | SLA engine: pure engine, locked SLA tables, chat-hours settings, countdown chips, sweep cron + alerts, SLA dashboard | — |
+| 3 | SLA engine: pure engine, locked SLA tables, chat-hours settings, countdown chips, sweep cron + alerts, SLA dashboard | **Built (v0.6.0, branch `feat/sla-engine`):** engine in `src/lib/sla/` (unit tested), `sla_obligations` (closed rows locked by a trigger; DELETE allowed for retention) and `sla_settings` (targets 5/10 min, warn 80%, **placeholder chat hours 09:00-21:00 daily** until jiez gives the real ones), countdown chip + "Waiting for reply / Overdue" filter, per-minute `meta-sla-sweep` cron (Realtime alert, ids only), Reply times page `/sla` (manage_settings). Resolving a chat closes the wait as "resolved" (not a reply). Migration `20261203120000_sla_engine` to apply on dev. **Not done:** owner email on breach, SLA adjustments UI, booking conversion beside speed (needs Phase 5) |
 | 4 | Ads analytics: ads sync cron, backfill, marketing pages, `marketing.*` permissions | — |
 | 5 | Attribution: referrals, booking links with a conversation token, identity suggestions, manual attribution, ROAS report | — |
 | 6 | Hardening and launch: load test, security review, SLA validation week, App Review | — |
@@ -120,6 +120,11 @@ What Meta asks for, and what's ready (v0.3.0):
 - Round 2: Instagram DMs (`instagram_basic`, `instagram_manage_messages`) + Human Agent (the form says it needs `instagram_business_manage_messages`).
 - Round 3: `ads_read` after Phase 4.
 - v0.5.0 adds the "Connect Facebook Page" button so the screencast shows the real permission dialog. Meta setup for it: add the **Facebook Login for Business** product, set Valid OAuth Redirect URI `https://<domain>/api/meta/connect/callback`, create a configuration (User access token, the 4 round-1 permissions) and put its id in `META_LOGIN_CONFIG_ID`. `NEXT_PUBLIC_APP_URL` must be the public domain.
+### SLA usage estimate (v0.6.0)
+- Per customer message: +2 small queries (open obligation lookup, settings) and 2 writes when a wait opens. Per reply: +3 queries/writes. At ~100 chats/day that is well under 1,000 extra queries a day.
+- `meta-sla-sweep` runs every minute: 1,440 Vercel invocations/day (Pro allows it), each two indexed queries on `sla_obligations` that return nothing when idle. Countdowns run in the browser, no polling.
+- Storage: one ~200-byte row per wait, ~300 a day, ~2 MB for 90 days.
+
 ## 6. Routines
 
 **Local dev**

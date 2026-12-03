@@ -6,6 +6,7 @@ import { broadcastInbox } from "@/lib/realtime";
 import { metaConfig } from "@/lib/meta/config";
 import { GraphApiError, graphRequest } from "@/lib/meta/graph-client";
 import { visibilityWhere } from "./queries";
+import { slaOnHumanReply } from "@/lib/sla/record";
 import { isTransientSendError, nextSendAttemptAt, replyMode, sendApiFields } from "./reply-window";
 
 export const MAX_REPLY_LENGTH = 2000; // Messenger's text limit
@@ -95,7 +96,7 @@ export async function attemptSend(messageId: string): Promise<"sent" | "queued" 
       maxRetries: 0, // retries are ours (rescheduled), so a slow Meta never holds the request
       timeoutMs: 8000,
     });
-    await markSent(m.id, c.id, attempts, data.message_id ?? null);
+    await markSent(m.id, c.id, attempts, data.message_id ?? null, { sentAt: m.sentAt, userId: m.sentByUserId });
     await broadcastInbox({ type: "conversation_updated", conversationId: c.id, platform: c.platform, inbound: false });
     return "sent";
   } catch (e) {
@@ -120,7 +121,7 @@ export async function attemptSend(messageId: string): Promise<"sent" | "queued" 
  * with the same mid; that duplicate is removed so the thread shows one message, attributed to
  * the staff member who sent it.
  */
-async function markSent(id: string, conversationId: string, attempts: number, mid: string | null) {
+async function markSent(id: string, conversationId: string, attempts: number, mid: string | null, reply: { sentAt: Date; userId: string | null }) {
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     if (mid) await tx.message.deleteMany({ where: { mid, id: { not: id } } });
@@ -129,6 +130,9 @@ async function markSent(id: string, conversationId: string, attempts: number, mi
       data: { mid, deliveryStatus: "sent", sendAttempts: attempts, nextSendAt: null, errorCode: null, errorMessage: null, appId: metaConfig.appId() || null },
     });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastStaffReplyAt: now } });
+    // The reply timer stops at the moment staff pressed Send, but only once Meta accepted it,
+    // so a failed send never counts as a response.
+    await slaOnHumanReply(tx, conversationId, { messageId: id, sentAt: reply.sentAt, responder: "staff", userId: reply.userId });
   });
 }
 

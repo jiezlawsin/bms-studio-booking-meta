@@ -19,6 +19,8 @@ export interface ListParams {
   unassigned?: boolean;
   q?: string;
   tagId?: string;
+  /** waiting = a customer is waiting for a reply; overdue = and the reply target has passed */
+  sla?: "waiting" | "overdue";
   cursor?: string; // ISO lastMessageAt of the last row seen
 }
 
@@ -42,6 +44,7 @@ export async function listConversations(session: Session, p: ListParams) {
           }
         : {},
       p.tagId ? { tags: { some: { tagId: p.tagId } } } : {},
+      p.sla === "waiting" ? { slaDueAt: { not: null } } : p.sla === "overdue" ? { slaDueAt: { lte: new Date() } } : {},
       p.cursor ? { lastMessageAt: { lt: new Date(p.cursor) } } : {},
     ],
   };
@@ -70,6 +73,8 @@ export async function listConversations(session: Session, p: ListParams) {
       lastMessagePreview: c.lastMessagePreview,
       lastCustomerMessageAt: c.lastCustomerMessageAt,
       lastStaffReplyAt: c.lastStaffReplyAt,
+      slaDueAt: c.slaDueAt,
+      slaWarnAt: c.slaWarnAt,
       assignedUserId: c.assignedUserId,
       assignedUserName: c.assignedUserId ? names.get(c.assignedUserId) ?? "Unknown user" : null,
       contact: { id: c.contact.id, name: c.contact.name, username: c.contact.username, profilePicUrl: c.contact.profilePicUrl },
