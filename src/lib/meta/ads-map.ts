@@ -117,3 +117,39 @@ export function syncWindow(now: Date, days: number): { since: string; until: str
   const local = (d: Date) => new Date(d.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
   return { since: local(new Date(now.getTime() - (days - 1) * 86_400_000)), until: local(now) };
 }
+
+/** Meta keeps insights for 37 months; we ask for 36 full months plus the current one. */
+export const MAX_HISTORY_MONTHS = 37;
+
+/**
+ * Window for the monthly account-level sync: from the first day of the month `months - 1` months
+ * ago up to today, in Manila time.
+ */
+export function monthWindow(now: Date, months: number): { since: string; until: string } {
+  const local = new Date(now.getTime() + 8 * 3_600_000);
+  const n = Math.min(Math.max(Math.round(months), 1), MAX_HISTORY_MONTHS);
+  const first = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - (n - 1), 1));
+  return { since: first.toISOString().slice(0, 10), until: local.toISOString().slice(0, 10) };
+}
+
+export interface MonthlySpendRow {
+  month: string; // YYYY-MM-01
+  spend: number;
+  impressions: number;
+  clicks: number;
+  linkClicks: number;
+  messagingStarted: number;
+}
+
+/** One account-level row of `time_increment=monthly` insights; null if the date is malformed. */
+export function parseMonthlyRow(r: GraphInsightRow): MonthlySpendRow | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date_start)) return null;
+  return {
+    month: `${r.date_start.slice(0, 7)}-01`,
+    spend: money(r.spend),
+    impressions: int(r.impressions),
+    clicks: int(r.clicks),
+    linkClicks: int(r.inline_link_clicks),
+    messagingStarted: actionValue(r.actions, MESSAGING_STARTED),
+  };
+}

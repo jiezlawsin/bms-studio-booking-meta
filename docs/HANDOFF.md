@@ -58,6 +58,7 @@ a separate repo). Priorities, in order:
 | 5 | Attribution: referrals, booking links with a conversation token, identity suggestions, manual attribution, ROAS report | **Built (v0.9.0, branch `feat/attribution`, stacked on v0.8.0):** `referrals` saved from webhooks, ad/campaign names in the sidebar, email/phone suggestions from chat text, staff attribution per booking (from ad = verified when the ad chat came before the booking; otherwise manual with a reason), "Ads → bookings" table with paid revenue, cost per booking and ROAS. Migration `20261203190000_attribution`. **Not done:** booking link with a conversation token (needs a studio-booking change), first vs last touch reporting choice (last touch is used) |
 | 6 | Hardening and launch: load test, security review, SLA validation week, App Review | — |
 | 7 | AI-suggested replies (staff always approve) | Later |
+| 5b | Ads → bookings proof + marketing dashboard (jiez, 3 Dec 2026). Plan: https://claude.ai/artifact/5g8dB2FugrcGesFdvFAMTq | **Step 1 built (v0.10.0, branch `feat/blended-history`):** monthly spend sync (37 months) + "Ads vs real bookings" section with insights. **Next:** tagged booking link `aninagstudio.ph/book?c=<code>` (needs studio-booking PR to keep the code through the booking flow and save it on the booking), match finder for new + old bookings (auto with undo/override; booking-form social handle as a supporting clue), lead stages, staff suggestions, new vs repeat attribution window, dashboard, insight cards, in-app weekly digest, Conversions API for messaging. Targets come from the data (jiez has none). |
 
 Task-level detail for every phase is in [architecture-and-plan.md](architecture-and-plan.md#implementation-plan).
 
@@ -121,7 +122,11 @@ What Meta asks for, and what's ready (v0.3.0):
 - Round 3: `ads_read` after Phase 4.
 - v0.5.0 adds the "Connect Facebook Page" button so the screencast shows the real permission dialog. Meta setup for it: add the **Facebook Login for Business** product, set Valid OAuth Redirect URI `https://<domain>/api/meta/connect/callback`, create a configuration (User access token, the 4 round-1 permissions) and put its id in `META_LOGIN_CONFIG_ID`. `NEXT_PUBLIC_APP_URL` must be the public domain.
 ### Merge rule (jiez, 3 Dec 2026)
-Don't merge feature PRs until Meta App Review is complete, so inbox-dev stays exactly as the reviewer sees it. New branches stack on the previous feature branch; merge them in order afterwards (PR #10 v0.6.0, then v0.7.0, ...), applying each migration on dev.
+(Superseded 3 Dec 2026: jiez merged #10-#13 and develop went to v0.9.0 via PR #15.) Don't merge feature PRs until Meta App Review is complete, so inbox-dev stays exactly as the reviewer sees it. New branches stack on the previous feature branch; merge them in order afterwards (PR #10 v0.6.0, then v0.7.0, ...), applying each migration on dev.
+
+### Ads vs bookings history usage estimate (v0.10.0)
+- Ads sync: +1 Graph call on daily runs, +1-2 on Sunday/manual runs. Storage: ~37 tiny rows.
+- Ads page: +4 queries per view (monthly spend, one grouped scan of the bookings view, one grouped payments query, first-spend month). The bookings scan covers all non-archived bookings once (a few thousand rows), fine for a page staff open a few times a day.
 
 ### Attribution usage estimate (v0.9.0)
 - Per ad message: 1 extra small insert. Per attribution click: ~3 queries. Nothing scheduled.
