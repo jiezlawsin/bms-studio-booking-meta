@@ -6,8 +6,8 @@ import { HealthClient } from "./HealthClient";
 
 export const metadata = { title: "Integration health · ANINAG" };
 
-export default async function HealthPage() {
+export default async function HealthPage({ searchParams }: { searchParams: { connect?: string; page?: string } }) {
   const session = await getServerSession(authOptions);
   if (!hasPermission(session, "inbox.manage_settings")) redirect("/inbox");
-  return <HealthClient />;
+  return <HealthClient connect={searchParams.connect ?? null} connectedPage={searchParams.page ?? null} />;
 }

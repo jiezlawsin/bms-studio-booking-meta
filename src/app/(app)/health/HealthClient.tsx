@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, Link2, RotateCcw, XCircle } from "lucide-react";
+import { CONNECT_ERRORS } from "@/lib/meta/connect";
 import { fullTime } from "@/lib/utils";
 
 interface Health {
@@ -24,7 +25,66 @@ function Check({ ok, label, detail }: { ok: boolean; label: string; detail?: str
   );
 }
 
-export function HealthClient() {
+interface MetaLive {
+  ok: boolean;
+  error?: string;
+  page?: { id: string; name: string };
+  webhook?: { subscribed: boolean; fields: string[]; missing: string[] };
+}
+
+/** Live Page status from Meta plus the "Connect Facebook Page" login (owner only). */
+function PageConnection({ connect, connectedPage }: { connect: string | null; connectedPage: string | null }) {
+  const [live, setLive] = useState<MetaLive | null>(null);
+  useEffect(() => {
+    fetch("/api/health/meta", { cache: "no-store" })
+      .then((r) => r.json())
+      .then(setLive)
+      .catch(() => setLive({ ok: false, error: "Couldn't load" }));
+  }, []);
+  const card = "rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900";
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-start gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">Facebook Page connection</h2>
+          <p className="text-xs text-stone-500">Checked live with Meta each time this page opens.</p>
+        </div>
+        <a
+          href="/api/meta/connect/start"
+          className="ml-auto inline-flex items-center gap-2 rounded-md bg-[#1877F2] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#166FE5]"
+        >
+          <Link2 className="h-4 w-4" /> Connect Facebook Page
+        </a>
+      </div>
+      {connect === "ok" && (
+        <p className="mt-3 rounded-md bg-emerald-50 p-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+          Connected{connectedPage ? ` ${connectedPage}` : ""}. The Page is subscribed to the inbox webhook.
+        </p>
+      )}
+      {connect && connect !== "ok" && (
+        <p className="mt-3 rounded-md bg-red-50 p-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">{CONNECT_ERRORS[connect] ?? "Connecting didn't finish. Try again."}</p>
+      )}
+      <ul className="mt-3 space-y-1 text-sm">
+        {live === null ? (
+          <li className="text-stone-500">Checking with Meta…</li>
+        ) : live.ok && live.page && live.webhook ? (
+          <>
+            <Check ok label="Page" detail={`${live.page.name} (${live.page.id})`} />
+            <Check
+              ok={live.webhook.subscribed && live.webhook.missing.length === 0}
+              label={live.webhook.subscribed ? "Webhook subscribed" : "Webhook not subscribed. Press Connect Facebook Page"}
+              detail={live.webhook.missing.length && live.webhook.subscribed ? `missing: ${live.webhook.missing.join(", ")}` : null}
+            />
+          </>
+        ) : (
+          <Check ok={false} label="Can't reach the Page with the stored token" detail={live.error} />
+        )}
+      </ul>
+    </section>
+  );
+}
+
+export function HealthClient({ connect = null, connectedPage = null }: { connect?: string | null; connectedPage?: string | null }) {
   const [data, setData] = useState<Health | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -54,6 +114,7 @@ export function HealthClient() {
   return (
     <div className="h-full space-y-4 overflow-y-auto p-4 md:p-6">
       <h1 className="text-lg font-semibold">Integration health</h1>
+      <PageConnection connect={connect} connectedPage={connectedPage} />
       <div className="grid gap-4 md:grid-cols-2">
         <section className={card}>
           <h2 className="mb-2 text-sm font-semibold">Setup</h2>
