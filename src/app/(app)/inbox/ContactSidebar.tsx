@@ -71,7 +71,33 @@ function TagEditor({ detail, onChanged }: { detail: Detail; onChanged: () => voi
   );
 }
 
-export function ContactSidebar({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
+function DeleteCustomerData({ contactId, onDeleted }: { contactId: string; onDeleted: () => void }) {
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    const res = await fetch(`/api/inbox/contacts/${contactId}`, { method: "DELETE" });
+    setBusy(false);
+    if (!res.ok) return void toast.error("Couldn't delete");
+    toast.success("Customer data deleted");
+    onDeleted();
+  }
+  return armed ? (
+    <div className="space-y-2 rounded-md border border-red-300 p-2 text-xs dark:border-red-900">
+      <p>This permanently deletes this customer&apos;s conversation, messages, photos, notes and tags. Bookings are not affected.</p>
+      <div className="flex gap-2">
+        <button disabled={busy} onClick={run} className="rounded bg-red-600 px-2 py-1 font-medium text-white disabled:opacity-60">Delete permanently</button>
+        <button onClick={() => setArmed(false)} className="rounded px-2 py-1">Cancel</button>
+      </div>
+    </div>
+  ) : (
+    <button onClick={() => setArmed(true)} className="text-xs text-red-600 underline">Delete customer data (on request)</button>
+  );
+}
+
+export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detail; onChanged: () => void; onDeleted: () => void }) {
+  const { data: session } = useSession();
+  const canManage = session?.user.permissions.includes("inbox.manage_settings") ?? false;
   const { conversation: c, bookings } = detail;
   const ct = c.contact;
   const name = ct.name ?? (ct.username ? `@${ct.username}` : "Unknown customer");
@@ -151,6 +177,12 @@ export function ContactSidebar({ detail, onChanged }: { detail: Detail; onChange
           </ul>
         )}
       </section>
+      {canManage && (
+        <section>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Privacy</h3>
+          <DeleteCustomerData contactId={ct.id} onDeleted={onDeleted} />
+        </section>
+      )}
     </div>
   );
 }

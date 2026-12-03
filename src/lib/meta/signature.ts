@@ -27,3 +27,34 @@ export function verifySubscription(
   if (mode !== "subscribe" || token !== verifyToken || !challenge) return null;
   return challenge;
 }
+
+export interface SignedRequestPayload {
+  algorithm?: string;
+  issued_at?: number;
+  user_id?: string;
+  [k: string]: unknown;
+}
+
+const b64urlDecode = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+
+/**
+ * Verifies and decodes a Meta `signed_request` (data deletion and deauthorize callbacks):
+ * `<base64url HMAC-SHA256 of the payload segment>.<base64url JSON payload>`, keyed with the app
+ * secret. Returns null when the signature or format is wrong.
+ */
+export function parseSignedRequest(signedRequest: string | null | undefined, appSecret: string): SignedRequestPayload | null {
+  if (!signedRequest || !appSecret) return null;
+  const parts = signedRequest.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [sigPart, payloadPart] = parts;
+  const expected = createHmac("sha256", appSecret).update(payloadPart).digest();
+  const received = b64urlDecode(sigPart);
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) return null;
+  try {
+    const payload = JSON.parse(b64urlDecode(payloadPart).toString("utf8")) as SignedRequestPayload;
+    if (payload.algorithm && payload.algorithm.toUpperCase() !== "HMAC-SHA256") return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}

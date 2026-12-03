@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { verifyMetaSignature, verifySubscription } from "./signature";
+import { parseSignedRequest, verifyMetaSignature, verifySubscription } from "./signature";
 
 const secret = "test-app-secret";
 const body = JSON.stringify({ object: "page", entry: [] });
@@ -38,5 +38,33 @@ describe("verifySubscription", () => {
     expect(verifySubscription(params({ "hub.mode": "other", "hub.verify_token": "t", "hub.challenge": "1" }), "t")).toBeNull();
     expect(verifySubscription(params({ "hub.mode": "subscribe", "hub.verify_token": "t" }), "t")).toBeNull();
     expect(verifySubscription(params({ "hub.mode": "subscribe", "hub.verify_token": "", "hub.challenge": "1" }), "")).toBeNull();
+  });
+});
+
+describe("parseSignedRequest", () => {
+  const secret = "app-secret";
+  const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const make = (payload: object, key = secret) => {
+    const p = b64url(Buffer.from(JSON.stringify(payload)));
+    const sig = b64url(createHmac("sha256", key).update(p).digest());
+    return `${sig}.${p}`;
+  };
+
+  it("returns the payload for a correctly signed request", () => {
+    expect(parseSignedRequest(make({ algorithm: "HMAC-SHA256", issued_at: 1, user_id: "123" }), secret)).toMatchObject({ user_id: "123" });
+  });
+
+  it("rejects a wrong secret, tampering and junk", () => {
+    expect(parseSignedRequest(make({ algorithm: "HMAC-SHA256", user_id: "1" }, "other"), secret)).toBeNull();
+    const good = make({ algorithm: "HMAC-SHA256", user_id: "1" });
+    const tampered = good.split(".")[0] + "." + b64url(Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", user_id: "2" })));
+    expect(parseSignedRequest(tampered, secret)).toBeNull();
+    expect(parseSignedRequest("nope", secret)).toBeNull();
+    expect(parseSignedRequest(null, secret)).toBeNull();
+    expect(parseSignedRequest(good, "")).toBeNull();
+  });
+
+  it("rejects other algorithms", () => {
+    expect(parseSignedRequest(make({ algorithm: "HMAC-SHA1", user_id: "1" }), secret)).toBeNull();
   });
 });

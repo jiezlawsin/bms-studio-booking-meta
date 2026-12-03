@@ -201,7 +201,14 @@ export function InboxClient() {
       {/* Customer sidebar */}
       {selectedId && detail && (
         <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-stone-200 dark:border-stone-800 xl:block">
-          <ContactSidebar detail={detail} onChanged={() => selectedRef.current && void loadDetail(selectedRef.current, false)} />
+          <ContactSidebar
+            detail={detail}
+            onChanged={() => selectedRef.current && void loadDetail(selectedRef.current, false)}
+            onDeleted={() => {
+              setSelectedId(null);
+              void loadList();
+            }}
+          />
         </aside>
       )}
     </div>
