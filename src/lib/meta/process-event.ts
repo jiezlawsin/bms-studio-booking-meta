@@ -8,7 +8,7 @@ import { classifySender } from "./sender";
 import { nextAttemptAt } from "./retry";
 import { refreshContactProfile } from "./profiles";
 import { slaOnCustomerMessage, slaOnHumanReply } from "@/lib/sla/record";
-import { applyLeadTrigger, mentionsBookingLink } from "@/lib/leads/server";
+import { applyLeadFacts, applyLeadTrigger, mentionsBookingLink } from "@/lib/leads/server";
 
 /** Stored payload shape: one messaging item plus the envelope fields needed to re-normalize it. */
 export interface StoredItem {
@@ -140,6 +140,7 @@ async function handleMessage(tx: Prisma.TransactionClient, e: MessageEvent, text
   // pasted from Business Suite. Never throws.
   if (sender === "customer") {
     await applyLeadTrigger(conversation.id, { kind: "customer_message", text: text ?? e.text ?? null, staffHasReplied: !!conversation.lastStaffReplyAt }, tx);
+    await applyLeadFacts(conversation.id, text ?? e.text ?? null, created.id, e.timestamp, tx);
   } else if (sender === "business_suite" && mentionsBookingLink(text ?? e.text, conversation.bookingRef)) {
     await applyLeadTrigger(conversation.id, { kind: "booking_link_sent" }, tx);
   }

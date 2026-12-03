@@ -18,14 +18,14 @@ export async function matchesPageData() {
   ]);
   const convIds = Array.from(new Set([...suggestions.map((s) => s.conversationId), ...autoTies.map((a) => a.conversationId)]));
   const [convs, briefs] = await Promise.all([
-    convIds.length ? prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, platform: true, lastMessageAt: true, contact: { select: { name: true, username: true, profilePicUrl: true } } } }) : [],
+    convIds.length ? prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, platform: true, lastMessageAt: true, contactId: true, contact: { select: { name: true, username: true, photoPath: true } } } }) : [],
     bookingBriefs(Array.from(new Set([...suggestions.map((s) => s.bookingId), ...autoTies.map((a) => a.bookingId)]))),
   ]);
   const conv = new Map(convs.map((c) => [c.id, c]));
   const booking = new Map(briefs.map((b) => [b.id, b]));
   const chat = (id: string) => {
     const c = conv.get(id);
-    return c ? { id, platform: c.platform, name: c.contact.name ?? (c.contact.username ? `@${c.contact.username}` : "Unknown customer"), lastMessageAt: c.lastMessageAt } : null;
+    return c ? { id, platform: c.platform, contactId: c.contactId, hasPhoto: !!c.contact.photoPath, name: c.contact.name ?? (c.contact.username ? `@${c.contact.username}` : "Unknown customer"), lastMessageAt: c.lastMessageAt } : null;
   };
 
   const groups = new Map<string, { booking: NonNullable<ReturnType<typeof booking.get>>; candidates: Array<{ id: string; score: number; signals: string[]; chat: NonNullable<ReturnType<typeof chat>> }> }>();

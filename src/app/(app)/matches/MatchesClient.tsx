@@ -6,6 +6,7 @@ import { Check, RefreshCw, X } from "lucide-react";
 import { formatInTimeZone } from "date-fns-tz";
 import { cn } from "@/lib/utils";
 import type { MatchesPageData } from "@/lib/attribution/matches-view";
+import { Avatar } from "../inbox/bits";
 
 type Data = MatchesPageData;
 const TZ = "Asia/Manila";
@@ -13,11 +14,12 @@ const day = (d: string | Date) => formatInTimeZone(new Date(d), TZ, "MMM d, yyyy
 const when = (d: string | Date) => formatInTimeZone(new Date(d), TZ, "MMM d, h:mm a");
 const peso = (v: string) => `₱${Number(v).toLocaleString("en-PH", { maximumFractionDigits: 0 })}`;
 
-function ChatLink({ chat }: { chat: { id: string; name: string; platform: string } }) {
+function ChatLink({ chat }: { chat: { id: string; name: string; platform: string; contactId?: string; hasPhoto?: boolean } }) {
   return (
-    <Link href={`/inbox?chat=${chat.id}`} className="font-medium underline-offset-2 hover:underline">
+    <Link href={`/inbox?chat=${chat.id}`} className="inline-flex items-center gap-1.5 font-medium underline-offset-2 hover:underline">
+      <Avatar name={chat.name} contactId={chat.contactId} hasPhoto={chat.hasPhoto} size={22} />
       {chat.name}
-      <span className="ml-1 text-xs font-normal text-stone-500">{chat.platform === "instagram" ? "Instagram" : "Messenger"}</span>
+      <span className="ml-1 text-xs font-normal text-muted">{chat.platform === "instagram" ? "Instagram" : "Messenger"}</span>
     </Link>
   );
 }
@@ -26,7 +28,7 @@ function BookingLine({ b }: { b: NonNullable<Data["autoTies"][number]["booking"]
   return (
     <div className="min-w-0">
       <div className="truncate font-medium">{b.clientName}</div>
-      <div className="truncate text-xs text-stone-500">
+      <div className="truncate text-xs text-muted">
         {b.referenceCode} · {b.packageName} · session {day(b.sessionDate)} · {peso(b.totalAmount)} · booked {when(b.createdAt)}
       </div>
     </div>
@@ -89,8 +91,8 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Booking matches</h1>
-          <p className="mt-1 max-w-2xl text-sm text-stone-500">
+          <h1 className="text-2xl font-extrabold tracking-tight">Booking matches</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted">
             Which chat each booking came from, so ads get credit for real bookings. Bookings made through a chat&apos;s booking link, and ones where the customer typed the
             booking&apos;s email, phone or reference in exactly one chat, are tied automatically. Name and social-media-answer matches wait here for a yes or no. Checks
             run every hour{data?.lastScanAt ? ` (last ${when(data.lastScanAt)})` : ""}.
@@ -98,14 +100,14 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
         </div>
         {canAct && (
           <div className="flex gap-2">
-            <button onClick={() => void scan("recent")} disabled={scanning} className="inline-flex items-center gap-1 rounded-md border border-stone-300 px-2.5 py-1 text-xs font-medium disabled:opacity-50 dark:border-stone-700">
+            <button onClick={() => void scan("recent")} disabled={scanning} className="btn disabled:opacity-50">
               <RefreshCw className={cn("h-3.5 w-3.5", scanning && "animate-spin")} /> Check now
             </button>
             <button
               onClick={() => void scan("all")}
               disabled={scanning}
               title={data?.chatsSince ? `Every booking since a month before the first chat in the inbox (${day(data.chatsSince)})` : undefined}
-              className="rounded-md border border-stone-300 px-2.5 py-1 text-xs font-medium disabled:opacity-50 dark:border-stone-700"
+              className="btn disabled:opacity-50"
             >
               Check older bookings
             </button>
@@ -114,28 +116,28 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
       </header>
 
       {!data ? (
-        <p className="text-sm text-stone-500">Loading…</p>
+        <p className="text-sm text-muted">Loading…</p>
       ) : (
         <>
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold">To confirm ({data.toConfirm.length})</h2>
+            <h2 className="lbl text-ink">To confirm ({data.toConfirm.length})</h2>
             {data.toConfirm.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-stone-300 p-4 text-sm text-stone-500 dark:border-stone-700">Nothing to confirm right now.</p>
+              <p className="rounded-2xl border border-dashed border-line p-6 text-center font-mono text-xs uppercase tracking-wider text-muted">Nothing to confirm right now.</p>
             ) : (
-              <div className="divide-y divide-stone-100 rounded-lg border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
+              <div className="surface divide-y divide-line overflow-hidden">
                 {data.toConfirm.map((g) => (
                   <div key={g.booking.id} className="space-y-2 p-3">
                     <BookingLine b={g.booking} />
                     {g.candidates.map((c) => (
-                      <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-md bg-stone-50 px-2 py-1.5 text-sm dark:bg-stone-900">
+                      <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-panel2 px-2.5 py-2 text-sm animate-rise-in">
                         <ChatLink chat={c.chat} />
-                        <span className="text-xs text-stone-500">{c.signals.join(" · ")}</span>
+                        <span className="text-xs text-muted">{c.signals.join(" · ")}</span>
                         {canAct && (
                           <span className="ml-auto flex gap-1">
-                            <button disabled={busy === c.id} onClick={() => void act(c.id, "confirm")} className="inline-flex items-center gap-1 rounded-md bg-stone-900 px-2 py-0.5 text-xs font-medium text-white disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900">
+                            <button disabled={busy === c.id} onClick={() => void act(c.id, "confirm")} className="inline-flex items-center gap-1 rounded-lg bg-ink px-2 py-1 text-xs font-semibold text-bg disabled:opacity-50">
                               <Check className="h-3 w-3" /> This chat
                             </button>
-                            <button disabled={busy === c.id} onClick={() => void act(c.id, "reject")} className="inline-flex items-center gap-1 rounded-md border border-stone-300 px-2 py-0.5 text-xs disabled:opacity-50 dark:border-stone-700">
+                            <button disabled={busy === c.id} onClick={() => void act(c.id, "reject")} className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-xs disabled:opacity-50">
                               <X className="h-3 w-3" /> Not this one
                             </button>
                           </span>
@@ -149,18 +151,18 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold">Tied automatically, last 30 days ({data.autoTies.length})</h2>
+            <h2 className="lbl text-ink">Tied automatically, last 30 days ({data.autoTies.length})</h2>
             {data.autoTies.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-stone-300 p-4 text-sm text-stone-500 dark:border-stone-700">None yet.</p>
+              <p className="rounded-2xl border border-dashed border-line p-6 text-center font-mono text-xs uppercase tracking-wider text-muted">None yet.</p>
             ) : (
-              <div className="divide-y divide-stone-100 rounded-lg border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
+              <div className="surface divide-y divide-line overflow-hidden">
                 {data.autoTies.map((a) => (
                   <div key={a.bookingId} className="flex flex-wrap items-center gap-3 p-3 text-sm">
                     <BookingLine b={a.booking!} />
-                    <div className="min-w-0 text-xs text-stone-500">
+                    <div className="min-w-0 text-xs text-muted">
                       <ChatLink chat={a.chat!} />
                       <div>
-                        <span className={cn("mr-1 rounded px-1.5 py-0.5 font-medium", a.method === "booking_link" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200")}>
+                        <span className={cn("mr-1 rounded px-1.5 py-0.5 font-medium", a.method === "booking_link" ? "bg-ok/10 text-ok" : "bg-info/10 text-info")}>
                           {a.method === "booking_link" ? "Booking link" : "Match finder"}
                         </span>
                         {a.adId ? "from an ad · " : ""}
@@ -168,7 +170,7 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
                       </div>
                     </div>
                     {canAct && (
-                      <button disabled={busy === a.bookingId} onClick={() => void undo(a.bookingId, a.chat!.id)} className="ml-auto text-xs text-stone-500 underline disabled:opacity-50">
+                      <button disabled={busy === a.bookingId} onClick={() => void undo(a.bookingId, a.chat!.id)} className="ml-auto text-xs text-muted underline disabled:opacity-50">
                         Undo
                       </button>
                     )}

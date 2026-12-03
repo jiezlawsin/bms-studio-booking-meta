@@ -196,7 +196,7 @@ export function summarize(rows: BlendedMonth[], money: (n: number) => string, pa
       text: `Every ₱1 spent on ads came with ₱${totals.revenuePerPeso.toFixed(2)} of paid revenue in this period (all bookings, not only ad ones).`,
     });
   }
-  if (totals.costPerNewCustomer !== null && avgBookingValue !== null) {
+  if (totals.costPerNewCustomer !== null && totals.spend > 0 && avgBookingValue !== null) {
     const share = Math.round((totals.costPerNewCustomer / avgBookingValue) * 100);
     insights.push({
       tone: share <= 30 ? "good" : share <= 60 ? "info" : "warn",

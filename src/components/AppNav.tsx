@@ -2,44 +2,71 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Activity, BarChart3, Inbox, Link2, LogOut, Settings, Timer } from "lucide-react";
+import { Activity, BarChart3, Columns3, Inbox, Link2, LogOut, Megaphone, Settings, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeSwitch } from "./ThemeSwitch";
 
+/**
+ * The dark rail (dark in both themes). Six modules, the inbox first: Inbox, Reply times, Leads,
+ * Ads (Meta), Booking matches, Analytics; admin pages below.
+ */
 export function AppNav({ name, canManage, canMarketing, canMatch }: { name: string; canManage: boolean; canMarketing: boolean; canMatch: boolean }) {
   const path = usePathname();
-  const items = [
+  const main = [
     { href: "/inbox", label: "Inbox", icon: Inbox, show: true },
     { href: "/sla", label: "Reply times", icon: Timer, show: canManage },
-    { href: "/marketing", label: "Ads (Meta)", icon: BarChart3, show: canMarketing },
+    { href: "/leads", label: "Leads", icon: Columns3, show: true },
+    { href: "/marketing", label: "Ads (Meta)", icon: Megaphone, show: canMarketing },
     { href: "/matches", label: "Booking matches", icon: Link2, show: canMatch },
+    { href: "/analytics", label: "Analytics", icon: BarChart3, show: canMarketing },
+  ].filter((i) => i.show);
+  const admin = [
     { href: "/settings", label: "Settings", icon: Settings, show: canManage },
     { href: "/health", label: "Integration health", icon: Activity, show: canManage },
   ].filter((i) => i.show);
+  const initials = name.split(/[\s@.]+/).filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+
+  const item = ({ href, label, icon: Icon }: (typeof main)[number]) => {
+    const on = path.startsWith(href);
+    return (
+      <Link
+        key={href}
+        href={href}
+        title={label}
+        className={cn(
+          "flex items-center justify-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm font-medium text-rail-text transition duration-200 hover:bg-rail-hover hover:text-white md:justify-start md:hover:translate-x-0.5",
+          on && "bg-rail-active text-white shadow-[inset_2px_0_0_#f08a3a]"
+        )}
+      >
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="hidden md:inline">{label}</span>
+      </Link>
+    );
+  };
+
   return (
-    <nav className="flex h-full w-14 flex-col items-center gap-1 border-r border-stone-200 bg-stone-900 py-3 text-stone-300 dark:border-stone-800 md:w-52 md:items-stretch md:px-3">
-      <div className="mb-4 hidden px-2 text-sm font-semibold tracking-wide text-white md:block">ANINAG Inbox</div>
-      {items.map(({ href, label, icon: Icon }) => (
-        <Link
-          key={href}
-          href={href}
-          title={label}
-          className={cn(
-            "flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-stone-800 hover:text-white",
-            path.startsWith(href) && "bg-stone-800 text-white"
-          )}
-        >
-          <Icon className="h-4 w-4 shrink-0" />
-          <span className="hidden md:inline">{label}</span>
-        </Link>
-      ))}
+    <nav className="flex h-full w-14 shrink-0 flex-col gap-0.5 border-r border-rail-line bg-rail px-2 py-4 md:w-[196px] md:px-3">
+      <div className="mb-1 hidden px-2 text-[17px] font-extrabold tracking-tight text-[#f5ece2] md:block">
+        ANINAG<span className="text-[#f08a3a]">.</span> Inbox
+      </div>
+      <div className="mb-3 hidden px-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#7d7168] md:block">Front desk</div>
+      <div className="mb-3 flex justify-center md:hidden">
+        <span className="text-lg font-extrabold text-[#f08a3a]">A.</span>
+      </div>
+      {main.map(item)}
+      {admin.length > 0 && <div className="hidden px-2 pb-1.5 pt-4 font-mono text-[10px] uppercase tracking-[0.14em] text-[#5f554e] md:block">Admin</div>}
+      {admin.length > 0 && <div className="my-2 h-px bg-rail-line md:hidden" />}
+      {admin.map(item)}
       <div className="mt-auto" />
       <ThemeSwitch />
-      <div className="hidden truncate px-2 pb-2 pt-1 text-xs text-stone-400 md:block">{name}</div>
+      <div className="mt-2 hidden items-center gap-2 px-2 py-1.5 text-xs text-[#a89c90] md:flex">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#2a2320] font-mono text-[10px] text-[#e3d6c8]">{initials || "?"}</span>
+        <span className="truncate">{name}</span>
+      </div>
       <button
         onClick={() => signOut({ callbackUrl: "/login" })}
         title="Sign out"
-        className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-stone-800 hover:text-white"
+        className="flex items-center justify-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm text-rail-text transition hover:bg-rail-hover hover:text-white md:justify-start"
       >
         <LogOut className="h-4 w-4" />
         <span className="hidden md:inline">Sign out</span>

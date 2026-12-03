@@ -1,4 +1,9 @@
 import type { LeadPriority, LeadStage } from "@/lib/leads/stages";
+import type { LeadFields } from "@/lib/leads/fields";
+import type { AdChain, BookingLinkState } from "@/lib/inbox/lead-panel";
+import type { Op } from "@/lib/inbox/queries";
+
+export type { Op };
 
 export type Platform = "messenger" | "instagram";
 export type Status = "open" | "pending" | "resolved";
@@ -20,7 +25,7 @@ export interface ListItem {
   slaWarnAt: string | null;
   assignedUserId: string | null;
   assignedUserName: string | null;
-  contact: { id: string; name: string | null; username: string | null; profilePicUrl: string | null };
+  contact: { id: string; name: string | null; username: string | null; profilePicUrl: string | null; hasPhoto: boolean };
   /** An email or phone is linked to this contact. */
   linked: boolean;
   /** The linked email/phone matches at least one booking. */
@@ -29,6 +34,10 @@ export interface ListItem {
   leadStage: LeadStage;
   leadStageBy: "auto" | "staff";
   leadPriority: LeadPriority | null;
+  followUpAt: string | null;
+  /** "Duo · Dec 20 · 4 PM · 2 pax" from the lead details. */
+  lead: string | null;
+  source: { kind: "ad" | "link" | "organic"; label: string };
 }
 
 export interface BookingCustomer {
@@ -71,8 +80,12 @@ export interface Detail {
     leadStageBy: "auto" | "staff";
     leadStageAt: string;
     leadPriority: LeadPriority | null;
+    leadMaxRank: number;
     lostReason: string | null;
-    contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; customerEmail: string | null; customerPhone: string | null };
+    bookingRef: string | null;
+    followUpAt: string | null;
+    lastStaffReplyAt: string | null;
+    contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; photoPath: string | null; customerEmail: string | null; customerPhone: string | null };
     messages: Message[];
     notes: Note[];
     tags: TagRef[];
@@ -87,6 +100,9 @@ export interface Detail {
     attributions: { bookingId: string; method: string; confidence: string; lastTouchAdId: string | null; reason: string | null; byUserName: string | null; createdAt: string }[];
     suggestions: { emails: string[]; phones: string[] };
   };
+  lead: LeadFields;
+  bookingLink: BookingLinkState | null;
+  adChain: AdChain | null;
   replyWindowEndsAt: string | null;
   replyMode: "standard" | "human_agent" | "closed";
   replyModeEndsAt: string | null;

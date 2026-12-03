@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errorText, logError } from "@/lib/logger";
 import { metaConfig } from "./config";
 import { graphRequest } from "./graph-client";
+import { adImagePath, copyImage } from "@/lib/media-store";
 import { MAX_HISTORY_MONTHS, monthWindow, parseInsightRow, parseMonthlyRow, syncWindow, type GraphInsightRow, type InsightRow, type MonthlySpendRow } from "./ads-map";
 
 /** Stop before Meta throttles us (X-Business-Use-Case-Usage / X-Ad-Account-Usage). */
@@ -44,7 +45,7 @@ async function getAll<T>(ctx: Ctx, path: string, params: Record<string, string |
 
 interface GraphCampaign { id: string; name: string; effective_status?: string; objective?: string; updated_time?: string }
 interface GraphAdSet { id: string; name: string; campaign_id: string; effective_status?: string }
-interface GraphAd { id: string; name: string; adset_id?: string; campaign_id?: string; effective_status?: string; creative?: { thumbnail_url?: string } }
+interface GraphAd { id: string; name: string; adset_id?: string; campaign_id?: string; effective_status?: string; creative?: { id?: string; thumbnail_url?: string } }
 
 /**
  * Syncs ad account metadata and the last `days` of daily ad-level insights. Idempotent: entities
@@ -74,7 +75,7 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
     const [campaigns, adsets, ads] = [
       await getAll<GraphCampaign>(ctx, `${act}/campaigns`, { fields: "id,name,effective_status,objective,updated_time", limit: 200 }),
       await getAll<GraphAdSet>(ctx, `${act}/adsets`, { fields: "id,name,campaign_id,effective_status", limit: 200 }),
-      await getAll<GraphAd>(ctx, `${act}/ads`, { fields: "id,name,adset_id,campaign_id,effective_status,creative{thumbnail_url}", limit: 200 }),
+      await getAll<GraphAd>(ctx, `${act}/ads`, { fields: "id,name,adset_id,campaign_id,effective_status,creative{id,thumbnail_url}", limit: 200 }),
     ];
     const insights = (
       await getAll<GraphInsightRow>(ctx, `${act}/insights`, {
@@ -148,6 +149,7 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
       },
       { timeout: 30_000 },
     );
+    await saveAdImages(ctx, ads);
     await prisma.metaSyncRun.update({ where: { id: run.id }, data: { status: "ok", rows: insights.length, apiCalls: ctx.calls, maxUsage: ctx.maxUsage, finishedAt: new Date() } });
     return { status: "ok" as const, since, until, rows: insights.length, months: monthly.length, campaigns: campaigns.length, ads: ads.length, apiCalls: ctx.calls };
   } catch (e) {
@@ -155,5 +157,46 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
     if (status === "failed") logError("ads sync failed", e, { runId: run.id });
     await prisma.metaSyncRun.update({ where: { id: run.id }, data: { status, error: errorText(e).slice(0, 500), apiCalls: ctx.calls, maxUsage: ctx.maxUsage, finishedAt: new Date() } });
     return { status, error: errorText(e) };
+  }
+}
+
+const IMAGES_PER_RUN = 25;
+
+/**
+ * Keeps our own 256px copy of each ad's creative image, once per ad, so ads keep their picture
+ * after Meta's link expires or the ad is deleted (jiez, 3 Dec 2026). At most IMAGES_PER_RUN new
+ * ads per sync (one small Graph call + one upload each). Best effort: never fails the sync.
+ */
+async function saveAdImages(ctx: Ctx, ads: GraphAd[]): Promise<void> {
+  try {
+    const withCreative = ads.filter((a) => a.creative?.id || a.creative?.thumbnail_url);
+    if (!withCreative.length) return;
+    const have = new Set(
+      (await prisma.metaAd.findMany({ where: { id: { in: withCreative.map((a) => a.id) }, imagePath: { not: null } }, select: { id: true } })).map((a) => a.id),
+    );
+    for (const a of withCreative.filter((x) => !have.has(x.id)).slice(0, IMAGES_PER_RUN)) {
+      if (ctx.maxUsage >= USAGE_LIMIT) return;
+      let url = a.creative?.thumbnail_url;
+      if (a.creative?.id) {
+        try {
+          const { data, usagePercent } = await graphRequest<{ thumbnail_url?: string }>(a.creative.id, {
+            params: { fields: "thumbnail_url", thumbnail_width: 256, thumbnail_height: 256 },
+            token: metaConfig.adsToken(),
+            timeoutMs: 8000,
+            maxRetries: 0,
+          });
+          ctx.calls++;
+          ctx.maxUsage = Math.max(ctx.maxUsage, usagePercent);
+          url = data.thumbnail_url ?? url;
+        } catch {
+          // Fall back to the small thumbnail from the ads list.
+        }
+      }
+      if (url && (await copyImage(url, adImagePath(a.id)))) {
+        await prisma.metaAd.update({ where: { id: a.id }, data: { imagePath: adImagePath(a.id) } });
+      }
+    }
+  } catch (e) {
+    logError("ad image copy failed", e);
   }
 }
