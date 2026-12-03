@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Activity, BarChart3, Inbox, Link2, LogOut, Settings, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ThemeSwitch } from "./ThemeSwitch";
 
 export function AppNav({ name, canManage, canMarketing, canMatch }: { name: string; canManage: boolean; canMarketing: boolean; canMatch: boolean }) {
   const path = usePathname();
@@ -32,7 +33,9 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
           <span className="hidden md:inline">{label}</span>
         </Link>
       ))}
-      <div className="mt-auto hidden truncate px-2 pb-2 text-xs text-stone-400 md:block">{name}</div>
+      <div className="mt-auto" />
+      <ThemeSwitch />
+      <div className="hidden truncate px-2 pb-2 pt-1 text-xs text-stone-400 md:block">{name}</div>
       <button
         onClick={() => signOut({ callbackUrl: "/login" })}
         title="Sign out"
