@@ -55,7 +55,7 @@ export default async function SlaPage({ searchParams }: { searchParams: { range?
   const { summary: s, waiting, overdue } = await loadSlaReport(range);
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 overflow-y-auto p-4 md:p-8">
+    <div className="h-full overflow-y-auto"><div className="mx-auto w-full max-w-4xl space-y-6 p-4 md:p-8">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">Reply times</h1>
         <div className="ml-auto flex gap-1">
@@ -103,6 +103,6 @@ export default async function SlaPage({ searchParams }: { searchParams: { range?
       <p className="text-xs text-stone-500">
         Times count only chat hours, so a message sent at night and answered right at opening is a fast reply. A wait opens with the customer&apos;s message and ends at the first human reply, from the inbox or Business Suite. Meta&apos;s automatic replies don&apos;t count. Targets and chat hours are in <Link href="/settings" className="underline">Settings</Link>.
       </p>
-    </div>
+    </div></div>
   );
 }

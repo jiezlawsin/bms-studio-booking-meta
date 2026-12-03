@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.10.1] — 2026-12-03
+
+- Fix: Ads, Reply times and Settings pages couldn't scroll when taller than the screen (their scroll container had no height).
+
 ## [0.10.0] — 2026-12-03
 
 Phase 6 step 1: ads vs real bookings (blended history).
