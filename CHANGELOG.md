@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0] — 2026-12-03
+
+Phase 3: SLA monitoring (reply targets).
+
+- A customer's message starts a reply timer; more messages before a reply join the same wait. The first human reply stops it: a reply from the inbox (when Meta accepts it) or from Business Suite. Meta's automatic replies, notes and failed sends don't count.
+- First reply and later replies have their own targets (default 5 and 10 minutes, warning at 80%). Timers run only during chat hours (Manila time), set in Settings; 24/7 is an option. Placeholder hours: every day 09:00-21:00.
+- Resolving a chat stops a running timer; the next message starts a new cycle with a first-reply target.
+- Inbox: countdown chip on each waiting chat (grey, amber when close, red when overdue) and a "Waiting for reply / Overdue" filter. The filters now sit in a two-column grid.
+- Alerts: a per-minute cron sends one "reply soon" and one "overdue" alert per wait over Realtime (ids only). Open inboxes show a toast, chime and desktop notification.
+- New Reply times page: waiting now, median and average reply times, on-time %, missed targets, by staff (Business Suite listed separately). Today / 7 days / 30 days.
+- History is locked: a database trigger blocks changes to a closed wait.
+- Migration `20261203120000_sla_engine` (meta schema only).
+
 ## [0.5.1] — 2026-12-03
 
 - Connect Facebook Page: when `me/accounts` comes back without the Page (common for Pages owned through a Business portfolio), ask Meta for the configured Page directly with the login token.

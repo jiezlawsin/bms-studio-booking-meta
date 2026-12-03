@@ -7,6 +7,7 @@ import { normalizeMessagingItem, previewText, type MessageEvent, type Normalized
 import { classifySender } from "./sender";
 import { nextAttemptAt } from "./retry";
 import { refreshContactProfile } from "./profiles";
+import { slaOnCustomerMessage, slaOnHumanReply } from "@/lib/sla/record";
 
 /** Stored payload shape: one messaging item plus the envelope fields needed to re-normalize it. */
 export interface StoredItem {
@@ -64,7 +65,7 @@ async function handleMessage(tx: Prisma.TransactionClient, e: MessageEvent, text
   if (e.isUnsupported) metadata.unsupported = true;
   if (e.isDeleted) metadata.deleted = true;
 
-  await tx.message.create({
+  const created = await tx.message.create({
     data: {
       conversationId: conversation.id,
       mid: e.mid,
@@ -80,6 +81,13 @@ async function handleMessage(tx: Prisma.TransactionClient, e: MessageEvent, text
         : undefined,
     },
   });
+
+  // SLA, using the conversation as it was before this message (status, last reply time).
+  // Our own app's echoes ("staff") are skipped: markSent closes the timer with the sender's id.
+  if (sender === "customer") await slaOnCustomerMessage(tx, conversation, { id: created.id, sentAt: e.timestamp });
+  else if (sender === "business_suite") {
+    await slaOnHumanReply(tx, conversation.id, { messageId: created.id, sentAt: e.timestamp, responder: "business_suite", userId: null });
+  }
 
   const isNewest = e.timestamp >= conversation.lastMessageAt;
   const data: Prisma.ConversationUpdateInput = {};

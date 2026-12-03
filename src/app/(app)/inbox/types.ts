@@ -13,6 +13,9 @@ export interface ListItem {
   lastMessagePreview: string | null;
   lastCustomerMessageAt: string | null;
   lastStaffReplyAt: string | null;
+  /** Reply target for the customer who is waiting; null when nobody is waiting. */
+  slaDueAt: string | null;
+  slaWarnAt: string | null;
   assignedUserId: string | null;
   assignedUserName: string | null;
   contact: { id: string; name: string | null; username: string | null; profilePicUrl: string | null };
@@ -55,6 +58,8 @@ export interface Detail {
     status: Status;
     assignedUserId: string | null;
     lastCustomerMessageAt: string | null;
+    slaDueAt: string | null;
+    slaWarnAt: string | null;
     createdAt: string;
     isImported: boolean;
     contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; customerEmail: string | null; customerPhone: string | null };
