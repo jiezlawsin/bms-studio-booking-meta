@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] — 2026-12-03
+
+Go-live prep.
+
+- Import recent chats (Integration health): pulls Messenger threads active in the last 7, 14 or 30 days, with the latest 50 messages each, through the Conversations API. One page of 25 threads per request until done. Safe to re-run (messages are keyed by Meta's id). Imported messages carry `metadata.imported`, never create reply timers, and new threads are marked imported (open if the customer spoke last, otherwise resolved).
+- New messages on an imported chat do start reply timers (the SLA engine no longer skips imported conversations; history is excluded because the import never creates timers).
+- 90-day retention: a daily cron at 03:00 Manila deletes chats inactive for 90 days (with their notes, tags, events and SLA rows), messages and attachments older than 90 days, older audit events and SLA rows, and contacts left with no chat. Batched deletes, meta schema only.
+- Migration `20261203150000_retention_index` (index on `messages.sentAt`).
+
 ## [0.6.0] — 2026-12-03
 
 Phase 3: SLA monitoring (reply targets).
