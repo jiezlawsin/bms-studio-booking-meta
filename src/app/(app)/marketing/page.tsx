@@ -58,7 +58,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
   const visible = cols.filter((c) => showSpend || !c.spend);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-4 md:p-8">
+    <div className="h-full overflow-y-auto"><div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">Ads (Meta)</h1>
         <div className="ml-auto flex flex-wrap items-center gap-1">
@@ -199,6 +199,6 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
           <> Last sync: {r.lastRun.status}{r.lastRun.finishedAt ? `, ${fullTime(r.lastRun.finishedAt)}` : ""} ({r.lastRun.since} to {r.lastRun.until}){r.lastRun.error ? `: ${r.lastRun.error}` : ""}.</>
         )}
       </p>
-    </div>
+    </div></div>
   );
 }

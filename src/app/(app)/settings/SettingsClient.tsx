@@ -256,11 +256,11 @@ function SlaSection() {
 
 export function SettingsClient() {
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 overflow-y-auto p-4 md:p-8">
+    <div className="h-full overflow-y-auto"><div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-8">
       <h1 className="text-xl font-semibold">Inbox settings</h1>
       <SlaSection />
       <QuickRepliesSection />
       <TagsSection />
-    </div>
+    </div></div>
   );
 }
