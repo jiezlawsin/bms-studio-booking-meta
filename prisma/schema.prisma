@@ -68,6 +68,8 @@ model MetaContact {
   username         String? // Instagram handle
   profilePicUrl    String?
   profileFetchedAt DateTime?
+  // Our own copy of the profile photo in storage (src/lib/media-store.ts); Meta's link expires.
+  photoPath        String?
   // Set by staff, or from a booking made through this chat's booking link. Never guessed.
   customerEmail    String?
   customerPhone    String?
@@ -113,6 +115,10 @@ model Conversation {
   leadMaxRank           Int                @default(0)
   lostReason            String?
   leadPriority          String?
+  // Lead details + intents + follow-up (src/lib/leads/fields.ts), auto-filled from customer
+  // messages and correctable by staff. followUpAt mirrors leadFields.followUp for filtering.
+  leadFields            Json?
+  followUpAt            DateTime?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
@@ -130,6 +136,7 @@ model Conversation {
   @@index([slaDueAt])
   @@index([leadStage])
   @@index([leadPriority, lastMessageAt(sort: Desc)])
+  @@index([followUpAt])
   @@map("conversations")
 }
 
@@ -376,6 +383,8 @@ model MetaAd {
   name         String
   status       String?
   thumbnailUrl String?
+  // Our own copy of the creative image (kept after the ad is gone), see src/lib/media-store.ts.
+  imagePath    String?
   syncedAt     DateTime @default(now())
 
   @@index([campaignId])

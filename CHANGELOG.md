@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.13.0] — 2026-12-03
+
+New look and lead CRM: the inbox becomes the main workspace with the lead, reply clock and booking proof beside each chat.
+
+- **Redesign** (original, inspired by a warm-black / cream / amber dashboard style): Plus Jakarta Sans + JetBrains Mono, colour tokens for light and dark (the Auto / Light / Dark switch still works), cream "ticket" cards, pill tags, big numbers, small entrance and live animations (reduced-motion respected). Every page uses the shared tokens.
+- **Inbox**: quick filters with counts (Needs reply, Overdue, Due soon, Mine, Unassigned, Hot, Link sent, Waiting on customer, Follow-ups due); cards show where the lead came from and the lead summary; the thread groups bubbles, shows Today / Yesterday separators, status and time under each group, and folds **earlier inquiries** (a gap of 14+ days) into "Previous inquiry · dates · Booked REF / No booking" blocks above the current one. A Today bar along the bottom: leads, from ads, links sent, booked, conversion, revenue, ad spend, cost per lead, on time (7d).
+- **Lead panel** follows the selected chat: reply clock (waiting / due soon / breach, or **Paused · waiting on customer** once we replied), stage steps, intents, and editable **lead fields** (package, preferred date, people, budget, pet / special requests). Fields fill themselves from customer messages (English + Tagalog) and show an `auto` label with the quote they came from; clicking the quote jumps to that message. Staff can correct any field (shown as "edited · name", locked from auto-updates) and hand it back to auto.
+- **Booking verification**: the booking link card shows a ladder: link sent → booking made → deposit / paid → confirmed, from the booking app's real status and received payments, so a sent link is never mistaken for a paid booking. A dropped booking shows in red.
+- **Follow-ups**: set / change / clear per chat; automatic 24h follow-up after we answer a price question or send the link with no reply. Booked or Lost clears it and blocks new ones.
+- **Leads** page: board New → Engaged → Asked price → Link sent → Booked (Went quiet and Lost on request); drag a card to change its stage (Booked moves only on a real booking tie).
+- **Ads (Meta)**: campaign → ad set → ad tree with creative images, spend, leads, cost per lead, booked, conversion, revenue and ROAS; Top creatives gallery.
+- **Analytics** page (new): chats → bookings stage funnel and the ads vs real bookings history (moved from the Ads page).
+- **Images kept**: ad creatives and customer profile photos are copied (≤200 KB, compressed) to a private Supabase Storage bucket `meta-images` (created on first use), served through `/api/media/...` with short signed links. Customer photos follow the 90-day retention purge and are removed when a contact is deleted.
+- Reply times page: waiting / breach / due soon / paused at the top, on-time bars per type and staff.
+- Booking matches shows customer photos. Fix: the "ad spend per new customer" insight no longer shows ₱0 as "Good" when no spend is loaded.
+- Migration `20261206090000_lead_fields_images` adds `conversations.leadFields` (JSON), `conversations.followUpAt` (+ index), `contacts.photoPath`, `ads.imagePath`. Run on dev as `meta_app` from Terminal before deploying.
+- Usage: inbox list +9 batched counts per load; Today bar ~10 small reads every 2 min while the inbox is open; +1 read and ≤1 write per customer message for lead fields (package names cached 1h); storage ~5 MB for ad images and ~1 MB/day of customer photos (≤~90 MB at the 90-day cap). No new cron.
+
 ## [0.12.0] — 2026-12-03
 
 Phase 6 step 3: lead stages and Hot/Warm/Cold.

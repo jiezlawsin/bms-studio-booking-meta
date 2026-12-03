@@ -6,6 +6,7 @@ import { LinkCustomerBody } from "@/lib/inbox/customer-link";
 import { visibilityWhere } from "@/lib/inbox/queries";
 import { actorName } from "@/lib/inbox/send";
 import { broadcastInbox } from "@/lib/realtime";
+import { contactPhotoPath, removeImages } from "@/lib/media-store";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   if (!guard.ok) return guard.response;
   const { count } = await prisma.metaContact.deleteMany({ where: { id: params.id } });
   if (!count) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  await removeImages([contactPhotoPath(params.id)]);
   logWarn("customer data deleted by staff", { contactId: params.id, by: guard.session.user.id });
   return NextResponse.json({ ok: true });
 }

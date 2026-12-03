@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requirePermission } from "@/lib/require-permission";
-import { listConversations, STATUS_FILTERS } from "@/lib/inbox/queries";
+import { listConversations, opCounts, OPS, STATUS_FILTERS } from "@/lib/inbox/queries";
 import { LEAD_STAGES } from "@/lib/leads/stages";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,8 @@ const Query = z.object({
   sla: z.enum(["waiting", "overdue"]).optional(),
   stage: z.enum(LEAD_STAGES).optional(),
   priority: z.enum(["hot", "warm", "cold", "followup"]).optional(),
+  op: z.enum(OPS).optional(),
+  counts: z.literal("1").optional(),
   cursor: z.string().datetime().optional(),
 });
 
@@ -35,7 +37,10 @@ export async function GET(req: NextRequest) {
     sla: q.sla,
     stage: q.stage,
     priority: q.priority,
+    op: q.op,
     cursor: q.cursor,
   });
-  return NextResponse.json(data);
+  // Quick-filter counts ride along with the first page (one batched round trip of counts).
+  const counts = q.counts && !q.cursor ? await opCounts(guard.session).catch(() => null) : null;
+  return NextResponse.json({ ...data, counts });
 }

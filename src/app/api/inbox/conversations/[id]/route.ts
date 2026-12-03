@@ -7,6 +7,8 @@ import { replyMode } from "@/lib/inbox/reply-window";
 import { assignConversation, setConversationStatus } from "@/lib/inbox/actions";
 import { bookingsForContact, listActiveStaff } from "@/lib/booking-read";
 import { attributionContext } from "@/lib/attribution/actions";
+import { parseLeadFields } from "@/lib/leads/fields";
+import { bookingLinkState, latestAdChain } from "@/lib/inbox/lead-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +27,15 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   ]);
   const names = Object.fromEntries(staff.map((s) => [s.id, s.name ?? s.email]));
   const mode = replyMode(conversation.lastCustomerMessageAt);
+  const [bookingLink, adChain] = await Promise.all([
+    bookingLinkState(conversation, bookings, attribution.attributions).catch(() => null),
+    latestAdChain(conversation.platform, attribution.referrals, hasPermission(guard.session, "marketing.view")).catch(() => null),
+  ]);
   return NextResponse.json({
     conversation,
+    lead: parseLeadFields(conversation.leadFields),
+    bookingLink,
+    adChain,
     bookings,
     staffNames: names,
     staff: staff.map((s) => ({ id: s.id, name: s.name ?? s.email })),

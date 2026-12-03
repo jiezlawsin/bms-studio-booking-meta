@@ -301,3 +301,19 @@ export async function bookingBriefs(ids: string[]): Promise<BookingBrief[]> {
     SELECT id, "referenceCode", "clientName", "packageName", "sessionDate", "createdAt", "totalAmount"::text AS "totalAmount", status::text AS status
     FROM meta.booking_bookings WHERE id = ANY(${ids}::text[])`;
 }
+
+let packageCache: { at: number; names: string[] } | null = null;
+
+/**
+ * Package names customers book (for reading "Duo", "Family Plus" etc. out of chats). One small
+ * DISTINCT read of the bookings view per hour per server instance.
+ */
+export async function listPackageNames(): Promise<string[]> {
+  if (packageCache && Date.now() - packageCache.at < 3600_000) return packageCache.names;
+  const rows = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT DISTINCT "packageName" AS name FROM meta.booking_bookings
+    WHERE "isArchived" = false AND "packageName" IS NOT NULL AND "createdAt" > now() - interval '365 days'
+    LIMIT 200`;
+  packageCache = { at: Date.now(), names: rows.map((r) => r.name).filter(Boolean) };
+  return packageCache.names;
+}
