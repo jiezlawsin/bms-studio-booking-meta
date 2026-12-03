@@ -8,7 +8,8 @@ import { useInboxRealtime } from "./useInboxRealtime";
 import type { Detail, ListItem, Platform, TagRef } from "./types";
 import { ConversationView } from "./ConversationView";
 import { ContactSidebar } from "./ContactSidebar";
-import { Avatar, PlatformBadge, SlaChip, TagChip, useNow } from "./bits";
+import { Avatar, PlatformBadge, SlaChip, TagChip, useNow, PriorityBadge, StageChip } from "./bits";
+import { LEAD_STAGES, STAGE_LABEL, type LeadStage } from "@/lib/leads/stages";
 
 const STATUS_TABS = [
   { key: "open", label: "Open" },
@@ -25,6 +26,8 @@ export function InboxClient() {
   const [scope, setScope] = useState<"all" | "mine" | "unassigned">("all");
   const [tag, setTag] = useState("");
   const [sla, setSla] = useState<"" | "waiting" | "overdue">("");
+  const [stage, setStage] = useState<LeadStage | "">("");
+  const [priority, setPriority] = useState<"" | "followup" | "hot" | "warm" | "cold">("");
   const now = useNow();
   const [tags, setTags] = useState<TagRef[]>([]);
   const [q, setQ] = useState("");
@@ -58,8 +61,10 @@ export function InboxClient() {
     if (query) p.set("q", query);
     if (tag) p.set("tag", tag);
     if (sla) p.set("sla", sla);
+    if (stage) p.set("stage", stage);
+    if (priority) p.set("priority", priority);
     return `/api/inbox/conversations?${p}`;
-  }, [status, platform, scope, query, tag, sla]);
+  }, [status, platform, scope, query, tag, sla, stage, priority]);
 
   useEffect(() => {
     void fetch("/api/inbox/tags", { cache: "no-store" })
@@ -155,6 +160,17 @@ export function InboxClient() {
               <option value="waiting">Waiting for reply</option>
               <option value="overdue">Overdue</option>
             </select>
+            <select value={stage} onChange={(e) => setStage(e.target.value as LeadStage | "")} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" aria-label="Lead stage">
+              <option value="">Any stage</option>
+              {LEAD_STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+            </select>
+            <select value={priority} onChange={(e) => setPriority(e.target.value as typeof priority)} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" aria-label="Priority">
+              <option value="">Any priority</option>
+              <option value="followup">To follow up (Hot + Warm)</option>
+              <option value="hot">Hot</option>
+              <option value="warm">Warm</option>
+              <option value="cold">Cold</option>
+            </select>
             {tags.length > 0 && (
               <select value={tag} onChange={(e) => setTag(e.target.value)} className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" aria-label="Tag">
                 <option value="">Any tag</option>
@@ -182,6 +198,7 @@ export function InboxClient() {
                       {c.contact.name ?? (c.contact.username ? `@${c.contact.username}` : "Unknown customer")}
                     </span>
                     <PlatformBadge platform={c.platform} />
+                    <PriorityBadge priority={c.leadPriority} />
                     <span className="ml-auto shrink-0 text-xs text-stone-500">{shortTime(c.lastMessageAt)}</span>
                   </div>
                   <div className="mt-0.5 flex items-center gap-2">
@@ -191,7 +208,8 @@ export function InboxClient() {
                   </div>
                   <div className="mt-1 flex items-center gap-1 text-[11px] text-stone-400">
                     <span className="truncate">{c.assignedUserName ? `Assigned to ${c.assignedUserName}` : "Unassigned"}</span>
-                    {c.hasBookings && <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" title="Has bookings with us">Booked</span>}
+                    <StageChip stage={c.leadStage} byStaff={c.leadStageBy === "staff"} />
+                    {c.hasBookings && c.leadStage !== "booked" && <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" title="Has bookings with us">Booked</span>}
                     {c.tags.slice(0, 3).map((t) => <TagChip key={t.id} name={t.name} color={t.color} />)}
                   </div>
                 </div>

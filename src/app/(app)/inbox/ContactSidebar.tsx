@@ -5,7 +5,8 @@ import { Link2, Megaphone, Search } from "lucide-react";
 import { cn, formatPeso, fullTime } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
 import type { BookingCustomer, Detail } from "./types";
-import { Avatar, PlatformBadge, STATUS_STYLE, TagChip } from "./bits";
+import { Avatar, PlatformBadge, PriorityBadge, STATUS_STYLE, StageChip, TagChip } from "./bits";
+import { LEAD_STAGES, LOST_REASONS, LOST_REASON_LABEL, STAGE_LABEL, isLeadStage, isLostReason, type LeadStage, type LostReason } from "@/lib/leads/stages";
 
 const BOOKING_APP = process.env.NEXT_PUBLIC_BOOKING_APP_URL ?? "";
 
@@ -17,6 +18,12 @@ function eventLabel(e: Detail["conversation"]["events"][number], names: Record<s
     return to ? `Assigned to ${to}${after.reason === "first reply" ? " (first reply)" : ""}` : "Unassigned";
   }
   if (e.type === "status_changed" && typeof after.status === "string") return `Marked ${after.status}`;
+  if (e.type === "stage_changed") {
+    if (after.stage === before.stage && after.by === "auto") return "Stage back to automatic";
+    const label = isLeadStage(after.stage) ? STAGE_LABEL[after.stage] : String(after.stage);
+    const reason = isLostReason(after.lostReason) ? ` (${LOST_REASON_LABEL[after.lostReason]})` : "";
+    return `Stage: ${label}${reason}`;
+  }
   if (e.type === "customer_linked") return after.email || after.phone ? "Linked to a booking customer" : "Customer details cleared";
   if (e.type === "tagged") {
     const added = (after.added as string[] | undefined) ?? [];
@@ -36,6 +43,65 @@ const EVENT_LABEL: Record<string, string> = {
   note_added: "Note added",
   tagged: "Tags changed",
 };
+
+function StageEditor({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
+  const c = detail.conversation;
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState<LostReason>(isLostReason(c.lostReason) ? c.lostReason : "no_reply");
+  async function save(body: { stage: LeadStage; lostReason?: LostReason | null } | { auto: true }) {
+    setBusy(true);
+    const res = await fetch(`/api/inbox/conversations/${c.id}/stage`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    setBusy(false);
+    if (!res.ok) return void toast.error("Couldn't update the stage");
+    onChanged();
+  }
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <StageChip stage={c.leadStage} byStaff={c.leadStageBy === "staff"} />
+        <PriorityBadge priority={c.leadPriority} />
+        <span className="text-xs text-stone-500">since {fullTime(c.leadStageAt)}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <select
+          value={c.leadStage}
+          disabled={busy}
+          onChange={(e) => {
+            const s = e.target.value as LeadStage;
+            void save(s === "lost" ? { stage: s, lostReason: reason } : { stage: s });
+          }}
+          className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900"
+          aria-label="Set stage"
+        >
+          {LEAD_STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+        </select>
+        {c.leadStage === "lost" && (
+          <select
+            value={reason}
+            disabled={busy}
+            onChange={(e) => {
+              const r = e.target.value as LostReason;
+              setReason(r);
+              void save({ stage: "lost", lostReason: r });
+            }}
+            className="min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900"
+            aria-label="Lost reason"
+          >
+            {LOST_REASONS.map((r) => <option key={r} value={r}>{LOST_REASON_LABEL[r]}</option>)}
+          </select>
+        )}
+      </div>
+      {c.leadStageBy === "staff" ? (
+        <p className="text-xs text-stone-500">
+          Set by staff, so it won&apos;t change by itself (a booking still moves it to Booked).{" "}
+          <button disabled={busy} onClick={() => void save({ auto: true })} className="text-orange-700 underline dark:text-orange-400">Back to automatic</button>
+        </p>
+      ) : (
+        <p className="text-xs text-stone-500">Moves by itself from messages, the booking link and bookings.</p>
+      )}
+    </div>
+  );
+}
 
 function TagEditor({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
   const { data: session } = useSession();
@@ -292,6 +358,11 @@ export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detai
         </div>
         <span className={cn("rounded px-2 py-0.5 text-xs font-medium capitalize", STATUS_STYLE[c.status])}>{c.status}</span>
       </div>
+
+      <section>
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Lead stage</h3>
+        <StageEditor detail={detail} onChanged={onChanged} />
+      </section>
 
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Tags</h3>

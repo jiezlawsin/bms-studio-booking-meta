@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requirePermission } from "@/lib/require-permission";
 import { listConversations, STATUS_FILTERS } from "@/lib/inbox/queries";
+import { LEAD_STAGES } from "@/lib/leads/stages";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ const Query = z.object({
   q: z.string().trim().max(100).optional(),
   tag: z.string().max(40).optional(),
   sla: z.enum(["waiting", "overdue"]).optional(),
+  stage: z.enum(LEAD_STAGES).optional(),
+  priority: z.enum(["hot", "warm", "cold", "followup"]).optional(),
   cursor: z.string().datetime().optional(),
 });
 
@@ -30,6 +33,8 @@ export async function GET(req: NextRequest) {
     q: q.q || undefined,
     tagId: q.tag || undefined,
     sla: q.sla,
+    stage: q.stage,
+    priority: q.priority,
     cursor: q.cursor,
   });
   return NextResponse.json(data);

@@ -5,6 +5,7 @@ import { unattributedChatRefBookings } from "@/lib/booking-read";
 import { errorText, logWarn } from "@/lib/logger";
 import { AUTO_TIE_LOOKBACK_DAYS, bookingLinkUrl, generateBookingRef, normalizeRef } from "./booking-link";
 import { planAttribution } from "./rules";
+import { applyLeadTrigger } from "@/lib/leads/server";
 
 export const SYSTEM_USER_ID = "system";
 
@@ -80,6 +81,7 @@ export async function autoTieLinkedBookings(now = new Date()): Promise<{ tied: n
         });
       });
       tied++;
+      await applyLeadTrigger(conv.id, { kind: "booking_tied" });
     } catch (e) {
       // Staff tied it in the meantime (unique bookingId): fine.
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;

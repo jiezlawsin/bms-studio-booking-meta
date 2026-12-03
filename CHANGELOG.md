@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0] — 2026-12-03
+
+Phase 6 step 3: lead stages and Hot/Warm/Cold.
+
+- Every chat now has a **lead stage**: New → Engaged → Asked price → Booking link sent → Booked, plus Went quiet and Lost. It moves forward by itself: a price/availability question (English + Tagalog keywords) sets Asked price, a customer answer after a staff reply sets Engaged, a reply containing the chat's booking link sets Booking link sent, and a booking tie (link, match finder or staff) sets Booked. The hourly match-finder cron marks a chat Went quiet after 3 days with no answer to the last staff reply; a new customer message brings it back.
+- Staff can set the stage by hand in the contact sidebar (Lost needs a reason: price, date full, no reply, other). A staff-set stage never changes by itself, except when a booking is tied; "Back to automatic" hands it back.
+- **Hot / Warm / Cold** badge on each chat: Hot = asked price or got the link in the last 48h, or came from an ad in the last 24h; Warm = customer wrote in the last 7 days; Cold = everything else (Booked chats get none). New Stage and Priority filters in the inbox, including "To follow up (Hot + Warm)".
+- Marketing page: new "Chats → bookings (lead stages)" funnel for all chats, chats from an ad and the rest, with went-quiet and lost (by reason) counts.
+- Every stage change is in the chat's activity log.
+- Migration `20261205090000_lead_stages` adds 6 columns to `conversations` and backfills existing chats (booked / link sent / engaged).
+- Usage: no new cron; per message 1-2 tiny indexed writes; hourly job adds 2 reads per 500 active chats and writes only changed rows. Marketing page +2 queries.
+
 ## [0.11.0] — 2026-12-03
 
 Phase 6 step 2: tie bookings to chats (booking link + match finder).

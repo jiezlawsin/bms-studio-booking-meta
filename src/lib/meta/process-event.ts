@@ -8,6 +8,7 @@ import { classifySender } from "./sender";
 import { nextAttemptAt } from "./retry";
 import { refreshContactProfile } from "./profiles";
 import { slaOnCustomerMessage, slaOnHumanReply } from "@/lib/sla/record";
+import { applyLeadTrigger, mentionsBookingLink } from "@/lib/leads/server";
 
 /** Stored payload shape: one messaging item plus the envelope fields needed to re-normalize it. */
 export interface StoredItem {
@@ -134,6 +135,14 @@ async function handleMessage(tx: Prisma.TransactionClient, e: MessageEvent, text
     if (!conversation.lastStaffReplyAt || e.timestamp > conversation.lastStaffReplyAt) data.lastStaffReplyAt = e.timestamp;
   }
   if (Object.keys(data).length) await tx.conversation.update({ where: { id: conversation.id }, data });
+
+  // Lead stage: customer messages (price questions, answers after a reply) and booking links
+  // pasted from Business Suite. Never throws.
+  if (sender === "customer") {
+    await applyLeadTrigger(conversation.id, { kind: "customer_message", text: text ?? e.text ?? null, staffHasReplied: !!conversation.lastStaffReplyAt }, tx);
+  } else if (sender === "business_suite" && mentionsBookingLink(text ?? e.text, conversation.bookingRef)) {
+    await applyLeadTrigger(conversation.id, { kind: "booking_link_sent" }, tx);
+  }
 
   return {
     status: "processed",

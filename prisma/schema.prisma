@@ -103,6 +103,16 @@ model Conversation {
   slaWarnAt             DateTime?
   // Code for this chat's booking link (?c=CODE), made the first time staff insert the link.
   bookingRef            String?            @unique
+  // Lead stage (src/lib/leads/stages.ts): new | engaged | asked_price | link_sent | booked | quiet | lost.
+  // leadStageBy "staff" = picked by hand, so automatic moves leave it alone (except a booking tie).
+  // leadMaxRank = furthest funnel step ever reached (0 new .. 4 booked), kept for the funnel.
+  // leadPriority hot | warm | cold | null (booked), refreshed on every change and by the hourly job.
+  leadStage             String             @default("new")
+  leadStageBy           String             @default("auto")
+  leadStageAt           DateTime           @default(now())
+  leadMaxRank           Int                @default(0)
+  lostReason            String?
+  leadPriority          String?
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
@@ -118,6 +128,8 @@ model Conversation {
   @@index([assignedUserId, status])
   @@index([lastMessageAt(sort: Desc)])
   @@index([slaDueAt])
+  @@index([leadStage])
+  @@index([leadPriority, lastMessageAt(sort: Desc)])
   @@map("conversations")
 }
 

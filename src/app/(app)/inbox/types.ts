@@ -1,3 +1,5 @@
+import type { LeadPriority, LeadStage } from "@/lib/leads/stages";
+
 export type Platform = "messenger" | "instagram";
 export type Status = "open" | "pending" | "resolved";
 
@@ -24,6 +26,9 @@ export interface ListItem {
   /** The linked email/phone matches at least one booking. */
   hasBookings: boolean;
   tags: TagRef[];
+  leadStage: LeadStage;
+  leadStageBy: "auto" | "staff";
+  leadPriority: LeadPriority | null;
 }
 
 export interface BookingCustomer {
@@ -62,6 +67,11 @@ export interface Detail {
     slaWarnAt: string | null;
     createdAt: string;
     isImported: boolean;
+    leadStage: LeadStage;
+    leadStageBy: "auto" | "staff";
+    leadStageAt: string;
+    leadPriority: LeadPriority | null;
+    lostReason: string | null;
     contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; customerEmail: string | null; customerPhone: string | null };
     messages: Message[];
     notes: Note[];
