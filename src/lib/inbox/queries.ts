@@ -6,8 +6,13 @@ import { contactsWithBookings, listActiveStaff } from "@/lib/booking-read";
 export const STATUS_FILTERS = ["open", "pending", "resolved", "all"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
-/** Staff without inbox.view_all see conversations assigned to them plus unassigned ones. */
+/**
+ * Who sees which conversations. By default every staff member with inbox access sees every
+ * conversation (the owner's choice for now). Set INBOX_VISIBILITY="assigned" to limit staff
+ * without inbox.view_all to conversations assigned to them plus unassigned ones.
+ */
 export function visibilityWhere(session: Session): Prisma.ConversationWhereInput {
+  if (process.env.INBOX_VISIBILITY !== "assigned") return {};
   if (session.user.permissions.includes("inbox.view_all")) return {};
   return { OR: [{ assignedUserId: session.user.id }, { assignedUserId: null }] };
 }

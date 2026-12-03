@@ -73,7 +73,7 @@ Task-level detail for every phase is in [architecture-and-plan.md](architecture-
 - Echoes are classified by `app_id`. `META_AUTOMATED_APP_IDS` marks Meta automations, which don't count as human replies.
 - Retry cron `/api/cron/meta-retry` (every 10 min): backoff of 1/5/15/60 min, at most 5 attempts, then a dead letter. The Health page has a Replay button.
 - Auth: NextAuth credentials checked against the booking views.
-- Permissions: `inbox.view`, `inbox.view_all`, `inbox.reply`, `inbox.assign`, `inbox.manage_settings`. Any role with `settings.manage_integrations` gets all of them (owner bootstrap).
+- Permissions: `inbox.view`, `inbox.view_all`, `inbox.reply`, `inbox.assign`, `inbox.manage_settings`. Any role with `settings.manage_integrations` gets all of them (owner bootstrap). Visibility (0.5.2): every inbox user sees every conversation by default; set `INBOX_VISIBILITY=assigned` to bring back the own-plus-unassigned limit for staff without `inbox.view_all`.
 - UI: a read-only three-column inbox with filters, search, message history and a contact sidebar.
 - Live updates: Realtime with a chime and desktop notification. Only one leader tab per browser (via Web Locks) plays the chime.
 - Tests: Vitest unit tests for the normaliser, signature, sender classification, retry and graph-client.

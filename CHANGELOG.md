@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.2] — 2026-12-03
+
+- Inbox visibility: everyone with inbox access now sees every conversation, including chats assigned to other staff. The Everyone's / Assigned to me / Unassigned dropdown is now just a filter.
+- New optional env var `INBOX_VISIBILITY=assigned` brings back the old limit (own and unassigned chats only, for staff without `inbox.view_all`).
+
 ## [0.5.1] — 2026-12-03
 
 - Connect Facebook Page: when `me/accounts` comes back without the Page (common for Pages owned through a Business portfolio), ask Meta for the configured Page directly with the login token.
