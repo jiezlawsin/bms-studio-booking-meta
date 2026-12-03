@@ -91,7 +91,7 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Booking matches</h1>
+          <h1 className="text-[18px] font-extrabold tracking-tight">Booking matches</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             Which chat each booking came from, so ads get credit for real bookings. Bookings made through a chat&apos;s booking link, and ones where the customer typed the
             booking&apos;s email, phone or reference in exactly one chat, are tied automatically. Name and social-media-answer matches wait here for a yes or no. Checks

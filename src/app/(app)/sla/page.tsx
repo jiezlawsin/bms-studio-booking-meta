@@ -20,7 +20,7 @@ function Card({ label, value, hint, tone }: { label: string; value: string; hint
     <div className="ticket animate-rise-in p-3.5">
       <div className="lbl text-card-muted">{label}</div>
       <div className={cn("num mt-1.5 text-[26px] font-extrabold leading-none tracking-tight", tone === "bad" && "text-danger", tone === "good" && "text-ok", tone === "warn" && "text-accent")}>{value}</div>
-      {hint && <div className="mt-1.5 text-[11.5px] text-card-muted">{hint}</div>}
+      {hint && <div className="mt-1.5 text-[10px] text-card-muted">{hint}</div>}
     </div>
   );
 }
@@ -80,14 +80,14 @@ export default async function SlaPage({ searchParams }: { searchParams: { range?
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
         <div className={cn("text-[56px] font-extrabold leading-[.85] tracking-tighter", overdue ? "text-danger" : "text-accent")}>{waiting}</div>
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">waiting for a reply</h1>
-          <p className="mt-0.5 text-[13px] text-muted">
+          <h1 className="text-[18px] font-extrabold tracking-tight">waiting for a reply</h1>
+          <p className="mt-0.5 text-[11px] text-muted">
             <b className={overdue ? "text-danger" : "text-ink"}>{overdue}</b> in breach · <b className="text-ink">{dueSoon}</b> due soon · <b className="text-ink">{onCustomer}</b> paused (waiting on the customer)
           </p>
         </div>
         <div className="ml-auto flex rounded-xl border border-line bg-panel p-0.5">
           {(Object.keys(REPORT_RANGES) as ReportRange[]).map((r) => (
-            <Link key={r} href={`/sla?range=${r}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase", r === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
+            <Link key={r} href={`/sla?range=${r}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase", r === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
               {REPORT_RANGES[r]}
             </Link>
           ))}

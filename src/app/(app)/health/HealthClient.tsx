@@ -184,7 +184,7 @@ export function HealthClient({ connect = null, connectedPage = null, diag }: { c
 
   return (
     <div className="h-full space-y-4 overflow-y-auto p-4 md:p-6">
-      <h1 className="text-2xl font-extrabold tracking-tight">Integration health</h1>
+      <h1 className="text-[18px] font-extrabold tracking-tight">Integration health</h1>
       <PageConnection connect={connect} connectedPage={connectedPage} diag={diag} />
       <ImportHistory />
       <div className="grid gap-4 md:grid-cols-2">

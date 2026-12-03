@@ -161,7 +161,7 @@ export function InboxClient() {
         <section className={cn("flex w-full flex-col border-r border-line bg-panel md:w-[340px] lg:w-[360px]", selectedId && "hidden md:flex")}>
           <div className="space-y-2.5 border-b border-line px-3.5 pb-3 pt-4">
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-extrabold tracking-tight">Inbox</h1>
+              <h1 className="text-[18px] font-extrabold tracking-tight">Inbox</h1>
               <span className="lbl ml-auto inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1" title={connected ? "Live updates on" : "Refreshing every 2 minutes"}>
                 <span className={cn("h-[7px] w-[7px] rounded-full", connected ? "animate-live-pulse bg-ok" : "bg-muted")} />
                 {connected ? "Live" : "Every 2 min"}
@@ -281,7 +281,7 @@ export function InboxClient() {
                       {c.source.kind === "ad" ? `${c.platform === "instagram" ? "IG" : "FB"} ad · ${c.source.label}` : c.source.kind === "link" ? `Link · ${c.source.label}` : "Direct message"}
                       {c.lead ? ` · ${c.lead}` : ""}
                     </div>
-                    <div className={cn("ml-9 mt-1.5 truncate text-[13px]", c.unreadCount > 0 ? "font-medium text-card-ink" : "text-card-muted")}>{c.lastMessagePreview ?? ""}</div>
+                    <div className={cn("ml-9 mt-1.5 truncate text-[11.5px]", c.unreadCount > 0 ? "font-medium text-card-ink" : "text-card-muted")}>{c.lastMessagePreview ?? ""}</div>
                     <div className="ml-9 mt-2 flex flex-wrap items-center gap-1.5">
                       <StageChip stage={c.leadStage} byStaff={c.leadStageBy === "staff"} />
                       {c.hasBookings && c.leadStage !== "booked" && <span className="pill bg-[#d9f2e4] text-[#1d7a4c]" title="Has bookings with us">Past booking</span>}
@@ -316,7 +316,7 @@ export function InboxClient() {
           ) : (
             <div className="m-auto max-w-xs text-center">
               <div className="text-6xl font-extrabold tracking-tighter text-accent">{counts?.reply ?? "–"}</div>
-              <div className="mt-1 text-lg font-extrabold tracking-tight">waiting for a reply</div>
+              <div className="mt-1 text-[18px] font-extrabold tracking-tight">waiting for a reply</div>
               <div className="mt-1 text-sm text-muted">Pick a chat on the left. Overdue ones are marked in red.</div>
             </div>
           )}
@@ -326,14 +326,14 @@ export function InboxClient() {
         {selectedId && detail && (
           <>
             <aside className="hidden w-[352px] shrink-0 overflow-y-auto border-l border-line bg-panel min-[1360px]:block">
-              <LeadPanel detail={detail} stats={stats} onChanged={refresh} onDeleted={() => { setSelectedId(null); void loadList(); }} />
+              <LeadPanel detail={detail} onChanged={refresh} onDeleted={() => { setSelectedId(null); void loadList(); }} />
             </aside>
             {panelOpen && (
               <div className="fixed inset-0 z-30 min-[1360px]:hidden" onClick={() => setPanelOpen(false)}>
                 <div className="absolute inset-0 bg-black/40" />
                 <aside onClick={(e) => e.stopPropagation()} className="absolute bottom-0 right-0 top-0 w-[min(380px,100vw)] animate-rise-in overflow-y-auto border-l border-line bg-panel shadow-lift">
                   <button onClick={() => setPanelOpen(false)} className="btn absolute right-3 top-3 z-10 px-2" aria-label="Close"><X className="h-3.5 w-3.5" /></button>
-                  <LeadPanel detail={detail} stats={stats} onChanged={refresh} onDeleted={() => { setSelectedId(null); setPanelOpen(false); void loadList(); }} />
+                  <LeadPanel detail={detail} onChanged={refresh} onDeleted={() => { setSelectedId(null); setPanelOpen(false); void loadList(); }} />
                 </aside>
               </div>
             )}

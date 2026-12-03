@@ -46,7 +46,7 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
 
   return (
     <nav className="flex h-full w-14 shrink-0 flex-col gap-0.5 border-r border-rail-line bg-rail px-2 py-4 md:w-[196px] md:px-3">
-      <div className="mb-1 hidden px-2 text-[17px] font-extrabold tracking-tight text-[#f5ece2] md:block">
+      <div className="mb-1 hidden px-2 text-lg font-extrabold tracking-tight text-[#f5ece2] md:block">
         ANINAG<span className="text-[#f08a3a]">.</span> Inbox
       </div>
       <div className="mb-3 hidden px-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#7d7168] md:block">Front desk</div>

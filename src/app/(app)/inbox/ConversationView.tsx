@@ -7,7 +7,7 @@ import { cn, fullTime, windowLeft } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
 import type { Detail, Message, Note } from "./types";
 import type { Status } from "./types";
-import { Avatar, PlatformBadge, SlaChip, STATUS_STYLE, StageChip, TagChip, useNow } from "./bits";
+import { Avatar, PillSelect, PlatformBadge, SlaChip, STATUS_STYLE, StageChip, TagChip, useNow } from "./bits";
 import { fillQuickReply, matchQuickReplies, slashQuery, type QuickReplyLike } from "@/lib/inbox/quick-replies";
 import { fillBookingLink, hasBookingLinkPlaceholder } from "@/lib/attribution/booking-link";
 import { inquiryStarts } from "@/lib/inbox/booking-progress";
@@ -333,7 +333,7 @@ export function ConversationView({ detail, onBack, onChanged, onTogglePanel }: {
                   id={`m-${m.id}`}
                   title={fullTime(m.sentAt)}
                   className={cn(
-                    "space-y-1 px-3.5 py-2 text-[14.5px] leading-snug transition-shadow",
+                    "space-y-1 px-3.5 py-2 text-[14px] leading-snug transition-shadow",
                     out0 ? "bg-accent text-accent-ink" : "border border-line bg-panel",
                     "rounded-2xl",
                     out0 ? cn(!firstB && "rounded-tr-md", !lastB && "rounded-br-md") : cn(!firstB && "rounded-tl-md", !lastB && "rounded-bl-md"),
@@ -347,7 +347,7 @@ export function ConversationView({ detail, onBack, onChanged, onTogglePanel }: {
                   {m.attachments.map((a) => <AttachmentView key={a.id} a={a} />)}
                   {!m.text && m.attachments.length === 0 && m.metadata?.unsupported && <em className="text-xs">Message type not supported by Meta&apos;s API</em>}
                   {m.deliveryStatus === "failed" && (
-                    <div className="flex items-center justify-end gap-2 text-[11px]">
+                    <div className="flex items-center justify-end gap-2 text-[10px]">
                       <span>Not sent: {m.errorMessage ?? "error"}</span>
                       {canReply && m.sender === "staff" && (
                         <button onClick={() => retry(m.id)} className="inline-flex items-center gap-1 underline"><RotateCw className="h-3 w-3" /> Retry</button>
@@ -396,7 +396,7 @@ export function ConversationView({ detail, onBack, onChanged, onTogglePanel }: {
         <Avatar name={name} contactId={c.contact.id} hasPhoto={!!(c.contact.photoPath || c.contact.profilePicUrl)} size={40} />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="truncate text-xl font-extrabold tracking-tight">{name}</h2>
+            <h2 className="truncate text-lg font-extrabold tracking-tight">{name}</h2>
             <PlatformBadge platform={c.platform} />
           </div>
           <div className="lbl mt-1 truncate">
@@ -406,19 +406,12 @@ export function ConversationView({ detail, onBack, onChanged, onTogglePanel }: {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <SlaChip dueAt={c.slaDueAt} warnAt={c.slaWarnAt} now={now} />
           {canAssign ? (
-            <select value={c.assignedUserId ?? ""} onChange={(e) => patch({ assignedUserId: e.target.value || null })} className="btn appearance-none pr-3" aria-label="Assign to">
-              <option value="">Unassigned</option>
-              {detail.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <PillSelect label="Assign to" value={c.assignedUserId ?? ""} options={[{ value: "", label: "Unassigned" }, ...detail.staff.map((s) => ({ value: s.id, label: s.name }))]} onChange={(v) => patch({ assignedUserId: v || null })} />
           ) : canReply && c.assignedUserId !== me ? (
             <button onClick={() => patch({ assignedUserId: me })} className="btn">Assign to me</button>
           ) : null}
           {canReply ? (
-            <select value={c.status} onChange={(e) => patch({ status: e.target.value as Status })} className={cn("btn appearance-none border-transparent pr-3", STATUS_STYLE[c.status])} aria-label="Status">
-              <option value="open">Open</option>
-              <option value="pending">Pending</option>
-              <option value="resolved">Resolved</option>
-            </select>
+            <PillSelect<Status> label="Status" value={c.status} options={[{ value: "open", label: "Open" }, { value: "pending", label: "Pending" }, { value: "resolved", label: "Resolved" }]} onChange={(v) => patch({ status: v })} className={cn("border-transparent", STATUS_STYLE[c.status])} />
           ) : (
             <span className={cn("pill", STATUS_STYLE[c.status])}>{c.status}</span>
           )}
@@ -427,7 +420,7 @@ export function ConversationView({ detail, onBack, onChanged, onTogglePanel }: {
       </header>
 
       {/* Lead context, always visible above the thread */}
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-line bg-panel px-4 py-2 text-[12.5px] md:px-5">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b border-line bg-panel px-4 py-2 text-[11.5px] md:px-5">
         <StageChip stage={c.leadStage} byStaff={c.leadStageBy === "staff"} className={c.leadStage === "booked" || c.leadStage === "lost" ? undefined : "border-line text-ink"} />
         {leadBits.length ? leadBits.map((b, i) => <span key={i} className={cn(i === 0 && "font-bold")}>{b}</span>) : <span className="text-muted">No lead details yet</span>}
         {ad && <span className="text-muted">{ad.platform === "instagram" ? "IG" : "FB"} ad · {ad.campaignName ?? ad.adName ?? "Meta ad"}</span>}
@@ -548,8 +541,8 @@ export function ConversationView({ detail, onBack, onChanged, onTogglePanel }: {
                     disabled={busy || (mode === "reply" && replyClosed)}
                     rows={2}
                     maxLength={mode === "reply" ? 2000 : 4000}
-                    placeholder={mode === "note" ? "Note for the team (the customer never sees this)" : replyClosed ? "Wait for the customer to message again" : `Reply to ${first}… Enter sends, Shift+Enter new line, / quick replies`}
-                    className="min-h-[44px] flex-1 resize-none bg-transparent py-1.5 text-[15px] outline-none placeholder:text-muted disabled:opacity-60"
+                    placeholder={mode === "note" ? "Note for the team (the customer never sees this)" : replyClosed ? "Wait for the customer to message again" : `Reply to ${first}…  ( / for quick replies )`}
+                    className="min-h-[44px] flex-1 resize-none bg-transparent py-1.5 text-[14px] outline-none placeholder:text-[12px] placeholder:text-muted disabled:opacity-60"
                   />
                   <button
                     onClick={() => void submit()}

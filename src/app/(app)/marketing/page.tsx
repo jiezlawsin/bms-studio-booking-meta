@@ -21,7 +21,7 @@ function Tile({ label, value, hint, tone }: { label: string; value: string; hint
     <div className="ticket animate-rise-in p-3.5">
       <div className="lbl text-card-muted">{label}</div>
       <div className={cn("num mt-1.5 text-[26px] font-extrabold leading-none tracking-tight", tone === "accent" && "text-accent", tone === "ok" && "text-ok", tone === "danger" && "text-danger")}>{value}</div>
-      {hint && <div className="mt-1.5 text-[11.5px] text-card-muted">{hint}</div>}
+      {hint && <div className="mt-1.5 text-[10px] text-card-muted">{hint}</div>}
     </div>
   );
 }
@@ -48,15 +48,15 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
           <div className="text-[56px] font-extrabold leading-[.85] tracking-tighter text-accent">{showSpend ? money(r.overall.spend) : num(r.overall.messagingStarted)}</div>
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">{showSpend ? "ad spend" : "leads from ads"}</h1>
-            <p className="mt-0.5 text-[13px] text-muted">
+            <h1 className="text-[18px] font-extrabold tracking-tight">{showSpend ? "ad spend" : "leads from ads"}</h1>
+            <p className="mt-0.5 text-[11px] text-muted">
               {ADS_RANGES[range]} · <b className="text-ink">{num(adBookings)}</b> booking{adBookings === 1 ? "" : "s"} tied to ad chats
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <div className="flex rounded-xl border border-line bg-panel p-0.5">
               {(Object.keys(ADS_RANGES) as AdsRange[]).map((k) => (
-                <Link key={k} href={`/marketing?range=${k}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase", k === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
+                <Link key={k} href={`/marketing?range=${k}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase", k === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
                   {k}
                 </Link>
               ))}
@@ -106,9 +106,9 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
                     <AdImage ad={a} size={200} />
                   </div>
                   <div className="p-2.5">
-                    <div className="truncate text-[12.5px] font-bold" title={a.name}>{a.name}</div>
-                    <div className="truncate text-[11px] text-card-muted">{a.campaignName ?? "–"}</div>
-                    <div className="mt-1.5 flex items-center justify-between font-mono text-[11px]">
+                    <div className="truncate text-[11.5px] font-bold" title={a.name}>{a.name}</div>
+                    <div className="truncate text-[10px] text-card-muted">{a.campaignName ?? "–"}</div>
+                    <div className="mt-1.5 flex items-center justify-between font-mono text-[10px]">
                       <span><b>{num(a.messagingStarted)}</b> leads</span>
                       {showSpend && <span className="text-card-muted">{money(a.costPerConversation)}/lead</span>}
                     </div>

@@ -104,10 +104,12 @@ export function StageEditor({ detail, onChanged }: { detail: Detail; onChanged: 
   );
 }
 
-function TagEditor({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
+/** Tags right under the lead's name: the chat's tags plus a "+ Tag" picker (used a lot, so kept up top). */
+export function TagRow({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
   const { data: session } = useSession();
   const canEdit = session?.user.permissions.includes("inbox.reply") ?? false;
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const current = new Set(detail.conversation.tags.map((t) => t.id));
 
   async function toggle(id: string) {
@@ -125,19 +127,30 @@ function TagEditor({ detail, onChanged }: { detail: Detail; onChanged: () => voi
     onChanged();
   }
 
-  if (!detail.allTags.length) return <p className="text-muted">No tags yet.</p>;
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {detail.allTags.map((t) => {
-        const on = current.has(t.id);
-        return canEdit ? (
-          <button key={t.id} disabled={busy} onClick={() => toggle(t.id)} className={cn("rounded transition", on ? "" : "opacity-40 hover:opacity-80")} title={on ? `Remove ${t.name}` : `Add ${t.name}`}>
-            <TagChip name={(on ? "✓ " : "+ ") + t.name} color={t.color} />
+    <div className="mt-2.5">
+      <div className="flex flex-wrap items-center gap-1">
+        {detail.conversation.tags.map((t) => (
+          <button key={t.id} disabled={!canEdit || busy} onClick={() => toggle(t.id)} title={canEdit ? `Remove ${t.name}` : undefined} className="disabled:cursor-default">
+            <TagChip name={t.name} color={t.color} />
           </button>
-        ) : on ? (
-          <TagChip key={t.id} name={t.name} color={t.color} />
-        ) : null;
-      })}
+        ))}
+        {canEdit && detail.allTags.length > 0 && (
+          <button onClick={() => setOpen((v) => !v)} className={cn("rounded-full border border-dashed border-card-line px-2 py-[3px] font-mono text-[9.5px] uppercase tracking-[0.06em] text-card-muted hover:text-card-ink", open && "border-solid text-card-ink")}>
+            {open ? "Done" : "+ Tag"}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mt-1.5 flex animate-rise-in flex-wrap gap-1 rounded-[9px] border border-card-line p-1.5">
+          {detail.allTags.filter((t) => !current.has(t.id)).map((t) => (
+            <button key={t.id} disabled={busy} onClick={() => toggle(t.id)} className="opacity-60 transition hover:opacity-100">
+              <TagChip name={`+ ${t.name}`} color={t.color} />
+            </button>
+          ))}
+          {detail.allTags.every((t) => current.has(t.id)) && <span className="px-1 text-[10.5px] text-card-muted">All tags added</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -162,7 +175,7 @@ function DeleteCustomerData({ contactId, onDeleted }: { contactId: string; onDel
       </div>
     </div>
   ) : (
-    <button onClick={() => setArmed(true)} className="text-xs text-danger underline">Delete customer data (on request)</button>
+    <button onClick={() => setArmed(true)} className="text-[10.5px] text-danger underline">Delete customer data (on request)</button>
   );
 }
 
@@ -268,12 +281,16 @@ function LinkCustomer({ detail, onChanged }: { detail: Detail; onChanged: () => 
   }
 
   return (
-    <div className="space-y-1">
-      <div className="flex justify-between gap-2"><span className="text-muted">Email</span><span className="truncate">{ct.customerEmail ?? "Not linked"}</span></div>
-      <div className="flex justify-between gap-2"><span className="text-muted">Phone</span><span>{ct.customerPhone ?? "Not linked"}</span></div>
+    <div className="space-y-1.5 text-[11px]">
+      {[["Email", ct.customerEmail], ["Phone", ct.customerPhone]].map(([k, v]) => (
+        <div key={k} className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-2 border-b border-line pb-1">
+          <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted">{k}</span>
+          <span className={cn("truncate", !v && "text-muted")}>{v ?? "—"}</span>
+        </div>
+      ))}
       {canEdit && suggestions.length > 0 && (
-        <div className="rounded-md bg-info/10 p-2 text-xs text-info">
-          <div className="mb-1">Found in the chat. Check it against bookings:</div>
+        <div className="rounded-md bg-info/10 p-2 text-[10.5px] text-info">
+          <div className="mb-1">Found in the chat:</div>
           <div className="flex flex-wrap gap-1">
             {suggestions.map((v) => (
               <button key={v} onClick={() => { setOpen(true); setQ(v); }} className="rounded border border-info/40 bg-panel px-1.5 py-0.5 font-medium">
@@ -284,7 +301,7 @@ function LinkCustomer({ detail, onChanged }: { detail: Detail; onChanged: () => 
         </div>
       )}
       {canEdit && !open && (
-        <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-ink underline">
+        <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-info">
           <Link2 className="h-3 w-3" /> {linked ? "Change linked customer" : "Link customer"}
         </button>
       )}
@@ -322,7 +339,7 @@ function LinkCustomer({ detail, onChanged }: { detail: Detail; onChanged: () => 
             }}
             className="space-y-1 border-t border-line pt-2"
           >
-            <p className="text-xs text-muted">Or enter what the customer gave in the chat:</p>
+            <p className="text-[10.5px] text-muted">Or enter what they gave in the chat:</p>
             <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Email" className="w-full rounded-md border border-line bg-transparent px-2 py-1 text-xs outline-none" />
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone, e.g. 0917 123 4567" className="w-full rounded-md border border-line bg-transparent px-2 py-1 text-xs outline-none" />
             <div className="flex gap-2">
@@ -339,65 +356,134 @@ function LinkCustomer({ detail, onChanged }: { detail: Detail; onChanged: () => 
   );
 }
 
-export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detail; onChanged: () => void; onDeleted: () => void }) {
-  const { data: session } = useSession();
-  const canManage = session?.user.permissions.includes("inbox.manage_settings") ?? false;
+const STATUS_CHIP: Record<string, [string, string]> = {
+  pending_verification: ["Pending", "bg-accent/15 text-accent"],
+  confirmed: ["Confirmed", "bg-ok/15 text-ok"],
+  completed: ["Done", "bg-ok/15 text-ok"],
+  no_show: ["No-show", "bg-danger/15 text-danger"],
+  cancelled: ["Cancelled", "bg-line text-muted"],
+  rejected: ["Rejected", "bg-line text-muted"],
+  expired: ["Expired", "bg-line text-muted"],
+};
+const METHOD: Record<string, string> = { booking_link: "link", meta_referral: "from ad", auto_match: "matched", manual: "manual" };
+
+/** One line per booking, newest first; the chat's own booking outlined; totals underneath. */
+export function BookingHistory({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
   const { conversation: c, bookings } = detail;
   const ct = c.contact;
   const { referrals, attributions } = detail.attribution;
   const attributionFor = new Map(attributions.map((a) => [a.bookingId, a]));
+  const [openId, setOpenId] = useState<string | null>(null);
+  const current = detail.bookingLink?.booking?.id ?? null;
+  const live = bookings.filter((b) => !["cancelled", "rejected", "expired"].includes(b.status));
+  const lifetime = live.reduce((n, b) => n + Number(b.totalAmount), 0);
+  const paid = live.reduce((n, b) => n + Number(b.amountPaid), 0);
+  const first = bookings.length ? bookings.reduce((m, b) => (b.createdAt < m ? b.createdAt : m), bookings[0].createdAt) : null;
 
   return (
-    <div className="space-y-3 text-sm">
-      <section className="rounded-2xl border border-line bg-panel2 p-3.5">
-        <h3 className="lbl mb-2">Tags</h3>
-        <TagEditor detail={detail} onChanged={onChanged} />
-      </section>
-
-      <section className="rounded-2xl border border-line bg-panel2 p-3.5">
-        <h3 className="lbl mb-2">Customer details</h3>
-        <LinkCustomer detail={detail} onChanged={onChanged} />
-        <div className="mt-1 flex justify-between gap-2"><span className="text-muted">First message</span><span>{fullTime(c.createdAt)}</span></div>
-      </section>
-
-      <section className="rounded-2xl border border-line bg-panel2 p-3.5">
-        <h3 className="lbl mb-2">Booking history{bookings.length ? ` (${bookings.length}${bookings.length === 10 ? "+" : ""})` : ""}</h3>
-        {bookings.length === 0 ? (
-          <p className="text-muted">{ct.customerEmail || ct.customerPhone ? "No bookings with these details yet." : "Link the customer above to see their bookings."}</p>
-        ) : (
-          <ul className="space-y-2">
-            {bookings.map((b) => (
-              <li key={b.id} className="rounded-md border border-line p-2">
-                <a href={`${BOOKING_APP}/admin/bookings/${b.referenceCode}`} target="_blank" rel="noreferrer" className="font-medium underline">{b.referenceCode}</a>
-                <div className="text-xs text-muted">{b.packageName} · {formatInTimeZone(new Date(b.sessionDate), "Asia/Manila", "MMM d, yyyy")} · {b.status}</div>
-                <div className="text-xs">{formatPeso(b.amountPaid)} paid of {formatPeso(b.totalAmount)}</div>
-                <AttributionControl conversationId={c.id} bookingId={b.id} current={attributionFor.get(b.id) ?? null} hasAd={referrals.some((r) => r.adId && new Date(r.receivedAt) <= new Date(b.createdAt))} onChanged={onChanged} />
-              </li>
-            ))}
+    <section className="rounded-2xl border border-line bg-panel2 p-3">
+      <div className="flex items-center gap-2">
+        <span className="lbl">Booking history</span>
+        <span className="ml-auto rounded-full bg-line px-1.5 py-px font-mono text-[9.5px]">{bookings.length}{bookings.length === 10 ? "+" : ""}</span>
+      </div>
+      {bookings.length === 0 ? (
+        <p className="mt-1.5 text-[11px] text-muted">{ct.customerEmail || ct.customerPhone ? "No bookings yet · new customer" : "No bookings found · link the customer below"}</p>
+      ) : (
+        <>
+          <ul className="mt-2 space-y-1.5">
+            {bookings.map((b) => {
+              const at = attributionFor.get(b.id);
+              const [label, tone] = STATUS_CHIP[b.status] ?? [b.status, "bg-line text-muted"];
+              const partPaid = Number(b.amountPaid) > 0 && Number(b.amountPaid) < Number(b.totalAmount) && b.status !== "completed";
+              const open = openId === b.id;
+              return (
+                <li key={b.id} className={cn("overflow-hidden rounded-[10px] border bg-panel", b.id === current ? "border-ok" : "border-line")}>
+                  <button onClick={() => setOpenId(open ? null : b.id)} className="grid w-full grid-cols-[3px_minmax(0,1fr)_auto] items-center gap-2.5 py-1.5 pr-2.5 text-left">
+                    <i className={cn("self-stretch rounded-r", b.id === current ? "bg-ok" : "bg-line")} />
+                    <span className="min-w-0">
+                      <span className="flex items-baseline gap-1.5">
+                        <b className="truncate text-[12px]">{b.packageName}</b>
+                        <span className="shrink-0 font-mono text-[9.5px] text-muted">{b.referenceCode}</span>
+                      </span>
+                      <span className="block truncate text-[10.5px] text-muted">
+                        {formatInTimeZone(new Date(b.sessionDate), "Asia/Manila", "MMM d, yyyy")}
+                        {b.id === current ? " · this chat" : ""}
+                        {at ? ` · ${METHOD[at.method] ?? at.method}` : ""}
+                      </span>
+                    </span>
+                    <span className="text-right">
+                      <b className="num block text-[11.5px]">{formatPeso(b.totalAmount)}</b>
+                      <span className={cn("mt-0.5 inline-block rounded-full px-1.5 py-[2px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.08em]", partPaid ? "bg-accent/15 text-accent" : tone)}>
+                        {partPaid ? "Deposit" : label}
+                      </span>
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="animate-rise-in space-y-1 border-t border-line px-2.5 py-2 text-[10.5px]">
+                      <div className="flex justify-between text-muted"><span>Paid</span><span className="num text-ink">{formatPeso(b.amountPaid)} of {formatPeso(b.totalAmount)}</span></div>
+                      <AttributionControl conversationId={c.id} bookingId={b.id} current={at ?? null} hasAd={referrals.some((r) => r.adId && new Date(r.receivedAt) <= new Date(b.createdAt))} onChanged={onChanged} />
+                      {BOOKING_APP && <a href={`${BOOKING_APP}/admin/bookings/${b.referenceCode}`} target="_blank" rel="noreferrer" className="inline-block font-semibold text-info">Open in booking app ↗</a>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
-        )}
-      </section>
+          <div className="mt-2 flex gap-3.5 font-mono text-[9.5px] uppercase tracking-[0.05em] text-muted">
+            <span>Lifetime <b className="num text-[11px] normal-case text-ink">{formatPeso(lifetime)}</b></span>
+            <span>Paid <b className="num text-[11px] normal-case text-ink">{formatPeso(paid)}</b></span>
+            {first && <span>Since <b className="text-[11px] normal-case text-ink">{formatInTimeZone(new Date(first), "Asia/Manila", "MMM yyyy")}</b></span>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
-      <section className="rounded-2xl border border-line bg-panel2 p-3.5">
-        <h3 className="lbl mb-2">Activity</h3>
-        {c.events.length === 0 ? (
-          <p className="text-muted">No staff actions yet.</p>
-        ) : (
-          <ul className="space-y-1 text-xs">
-            {c.events.map((e) => (
-              <li key={e.id} className="flex justify-between gap-2">
-                <span>{eventLabel(e, detail.staffNames)}{e.actorName ? ` · ${e.actorName}` : ""}</span>
-                <span className="shrink-0 text-muted">{fullTime(e.createdAt)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      {canManage && (
-        <section className="px-1">
-          <h3 className="lbl mb-1">Privacy</h3>
-          <DeleteCustomerData contactId={ct.id} onDeleted={onDeleted} />
-        </section>
+/** Customer details, then activity and privacy, as compact folded rows at the bottom of the panel. */
+export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detail; onChanged: () => void; onDeleted: () => void }) {
+  const { data: session } = useSession();
+  const canManage = session?.user.permissions.includes("inbox.manage_settings") ?? false;
+  const c = detail.conversation;
+  const ct = c.contact;
+  const [open, setOpen] = useState<"customer" | "activity" | null>(null);
+  const row = (key: "customer" | "activity", label: string, aside: string, body: React.ReactNode) => (
+    <section className="rounded-2xl border border-line bg-panel2">
+      <button onClick={() => setOpen(open === key ? null : key)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left">
+        <span className="lbl">{label}</span>
+        <span className="truncate text-[11px] text-muted">{aside}</span>
+        <span className={cn("ml-auto text-muted transition-transform", open === key && "rotate-180")}>⌄</span>
+      </button>
+      {open === key && <div className="animate-rise-in px-3 pb-3">{body}</div>}
+    </section>
+  );
+
+  return (
+    <div className="space-y-2.5">
+      {row("customer", "Customer", ct.customerEmail ?? ct.customerPhone ?? "Not linked", <LinkCustomer detail={detail} onChanged={onChanged} />)}
+      {row(
+        "activity",
+        "Activity",
+        c.events.length ? `${c.events.length} event${c.events.length === 1 ? "" : "s"}` : "None yet",
+        <>
+          {c.events.length === 0 ? (
+            <p className="text-[10.5px] text-muted">No staff actions yet.</p>
+          ) : (
+            <ul className="space-y-1">
+              {c.events.map((e) => (
+                <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-[11px] leading-snug">
+                  <span>{eventLabel(e, detail.staffNames)}{e.actorName ? <span className="text-muted"> · {e.actorName}</span> : null}</span>
+                  <span className="font-mono text-[10px] text-muted">{formatInTimeZone(new Date(e.createdAt), "Asia/Manila", "MMM d, h:mm a")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {canManage && (
+            <div className="mt-2.5 border-t border-line pt-2">
+              <DeleteCustomerData contactId={ct.id} onDeleted={onDeleted} />
+            </div>
+          )}
+        </>
       )}
     </div>
   );

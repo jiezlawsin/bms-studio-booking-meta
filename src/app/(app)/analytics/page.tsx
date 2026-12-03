@@ -34,14 +34,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: { 
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
           <div className="text-[56px] font-extrabold leading-[.85] tracking-tighter text-accent">{rate === null ? "–" : `${rate}%`}</div>
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">chats to bookings</h1>
-            <p className="mt-0.5 text-[13px] text-muted">
+            <h1 className="text-[18px] font-extrabold tracking-tight">chats to bookings</h1>
+            <p className="mt-0.5 text-[11px] text-muted">
               {ADS_RANGES[range]} · <b className="text-ink">{stages.all.booked.toLocaleString("en-PH")}</b> of {stages.all.new.toLocaleString("en-PH")} chats booked
             </p>
           </div>
           <div className="ml-auto flex rounded-xl border border-line bg-panel p-0.5">
             {(Object.keys(ADS_RANGES) as AdsRange[]).map((k) => (
-              <Link key={k} href={`/analytics?range=${k}&hist=${hist}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase", k === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
+              <Link key={k} href={`/analytics?range=${k}&hist=${hist}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase", k === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
                 {k}
               </Link>
             ))}

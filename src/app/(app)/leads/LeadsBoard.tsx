@@ -38,11 +38,11 @@ function LeadCard({ c, onDragStart, moved }: { c: BoardCard; onDragStart: (id: s
     >
       <div className="flex items-center gap-1.5">
         <Avatar name={c.name} contactId={c.contactId} hasPhoto={c.hasPhoto} size={24} />
-        <span className="truncate text-[13px] font-bold">{c.name}</span>
+        <span className="truncate text-[11px] font-bold">{c.name}</span>
         <PlatformBadge platform={c.platform} className="ml-auto" />
       </div>
       <div className="mt-1 truncate font-mono text-[10px] text-card-muted">{lead || "No details yet"}</div>
-      {c.lead.requests && <div className="mt-0.5 truncate text-[11px] text-card-muted">{c.lead.requests}</div>}
+      {c.lead.requests && <div className="mt-0.5 truncate text-[10px] text-card-muted">{c.lead.requests}</div>}
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <PriorityBadge priority={c.priority as never} />
         {c.source.kind === "ad" ? (
@@ -117,8 +117,8 @@ export function LeadsBoard() {
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3 border-b border-line px-5 pb-3.5 pt-5">
         <div className="text-[56px] font-extrabold leading-[.85] tracking-tighter text-accent"><CountUp value={open} /></div>
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">open leads</h1>
-          <p className="mt-0.5 text-[13px] text-muted">
+          <h1 className="text-[18px] font-extrabold tracking-tight">open leads</h1>
+          <p className="mt-0.5 text-[11px] text-muted">
             Last 30 days · <b className="text-ink">{booked}</b> booked · <b className={cn(due ? "text-accent" : "text-ink")}>{due}</b> follow-up{due === 1 ? "" : "s"} due
           </p>
         </div>
