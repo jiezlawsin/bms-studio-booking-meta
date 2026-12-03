@@ -104,11 +104,11 @@ model Conversation {
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
-  contact  MetaContact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  messages Message[]
-  events   ConversationEvent[]
-  notes    ConversationNote[]
-  tags     ConversationTag[]
+  contact        MetaContact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  messages       Message[]
+  events         ConversationEvent[]
+  notes          ConversationNote[]
+  tags           ConversationTag[]
   slaObligations SlaObligation[]
 
   @@unique([platform, contactId])
@@ -387,6 +387,20 @@ model MetaAdInsightDaily {
   @@id([adId, date])
   @@index([date])
   @@map("ad_insights_daily")
+}
+
+/// Account-level spend per calendar month (ad account time zone), up to 37 months back. Kept
+/// permanently (tiny) so ads can be compared with bookings over years.
+model MetaAdSpendMonthly {
+  month            DateTime @id @db.Date // first day of the month
+  spend            Decimal  @db.Decimal(12, 2)
+  impressions      Int
+  clicks           Int
+  linkClicks       Int
+  messagingStarted Int
+  syncedAt         DateTime @default(now())
+
+  @@map("ad_spend_monthly")
 }
 
 /// One row per sync run, shown on the Marketing page.

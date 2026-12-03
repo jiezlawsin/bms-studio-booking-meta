@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0] — 2026-12-03
+
+Phase 6 step 1: ads vs real bookings (blended history).
+
+- Ads sync also stores account-level spend per month (new `ad_spend_monthly` table, kept permanently, ~37 rows). Daily cron refreshes the current and previous month; the Sunday cron and every manual Sync refresh all 37 months Meta keeps. 1-2 extra Graph calls per run.
+- Ads page: new "Ads vs real bookings" section (12/24/36 months). Shows monthly ad spend next to the booking app's confirmed/completed/no-show bookings, new vs repeat customers (first booking ever by email, else phone), and received payments minus refunds. Headline numbers: paid revenue per ₱1 of ads, ad spend per new customer (with a "best months" target from the account's own data), average booking value.
+- Plain-language insight cards: revenue per peso, spend per new customer vs booking value, whether new customers follow spend (correlation, 6+ months), high- vs low-spend months (cost per extra customer), repeat share. Peso figures need `marketing.view_spend`.
+- Migration `20261203210000_ad_spend_monthly`.
+
 ## [0.9.0] — 2026-12-03
 
 Phase 5: ads → bookings attribution (internal bookings and payments stay the financial truth).

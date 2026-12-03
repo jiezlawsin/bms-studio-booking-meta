@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errorText, logError } from "@/lib/logger";
 import { metaConfig } from "./config";
 import { graphRequest } from "./graph-client";
-import { parseInsightRow, syncWindow, type GraphInsightRow, type InsightRow } from "./ads-map";
+import { MAX_HISTORY_MONTHS, monthWindow, parseInsightRow, parseMonthlyRow, syncWindow, type GraphInsightRow, type InsightRow, type MonthlySpendRow } from "./ads-map";
 
 /** Stop before Meta throttles us (X-Business-Use-Case-Usage / X-Ad-Account-Usage). */
 const USAGE_LIMIT = 75;
@@ -88,6 +88,21 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
       .map(parseInsightRow)
       .filter((r): r is InsightRow => !!r);
 
+    // Monthly account totals for the ads-vs-bookings history: the current and previous month on
+    // daily runs (1 call), all 37 months on weekly runs and every manual Sync (1-2 calls).
+    const mw = monthWindow(new Date(), days >= 28 || job === "ads_manual" ? MAX_HISTORY_MONTHS : 2);
+    const monthly = (
+      await getAll<GraphInsightRow>(ctx, `${act}/insights`, {
+        level: "account",
+        time_increment: "monthly",
+        time_range: JSON.stringify(mw),
+        fields: "spend,impressions,clicks,inline_link_clicks,actions",
+        limit: 100,
+      })
+    )
+      .map(parseMonthlyRow)
+      .filter((r): r is MonthlySpendRow => !!r);
+
     const now = new Date();
     await prisma.$transaction(
       async (tx) => {
@@ -123,11 +138,18 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
             skipDuplicates: true,
           });
         }
+        await tx.metaAdSpendMonthly.deleteMany({ where: { month: { gte: new Date(`${mw.since}T00:00:00Z`) } } });
+        if (monthly.length) {
+          await tx.metaAdSpendMonthly.createMany({
+            data: monthly.map((m) => ({ ...m, month: new Date(`${m.month}T00:00:00Z`), spend: new Prisma.Decimal(m.spend), syncedAt: now })),
+            skipDuplicates: true,
+          });
+        }
       },
       { timeout: 30_000 },
     );
     await prisma.metaSyncRun.update({ where: { id: run.id }, data: { status: "ok", rows: insights.length, apiCalls: ctx.calls, maxUsage: ctx.maxUsage, finishedAt: new Date() } });
-    return { status: "ok" as const, since, until, rows: insights.length, campaigns: campaigns.length, ads: ads.length, apiCalls: ctx.calls };
+    return { status: "ok" as const, since, until, rows: insights.length, months: monthly.length, campaigns: campaigns.length, ads: ads.length, apiCalls: ctx.calls };
   } catch (e) {
     const status = e instanceof Throttled ? "throttled" : "failed";
     if (status === "failed") logError("ads sync failed", e, { runId: run.id });

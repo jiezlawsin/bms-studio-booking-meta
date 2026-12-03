@@ -9,6 +9,8 @@ import type { Totals } from "@/lib/meta/ads-map";
 import { cn, fullTime } from "@/lib/utils";
 import { SyncButton } from "./SyncButton";
 import { loadFunnel } from "@/lib/attribution/report";
+import { HISTORY_RANGES, loadHistory, type HistoryRange } from "@/lib/marketing/history";
+import { HistorySection } from "./HistorySection";
 
 export const metadata = { title: "Ads (Meta) · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -33,7 +35,7 @@ const STATUS_STYLE: Record<string, string> = {
 const Status = ({ s }: { s: string | null }) =>
   s ? <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-medium", STATUS_STYLE[s] ?? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>{s.replace(/_/g, " ").toLowerCase()}</span> : null;
 
-export default async function MarketingPage({ searchParams }: { searchParams: { range?: string } }) {
+export default async function MarketingPage({ searchParams }: { searchParams: { range?: string; hist?: string } }) {
   const session = await getServerSession(authOptions);
   if (!hasPermission(session, "marketing.view")) redirect("/inbox");
   const showSpend = hasPermission(session, "marketing.view_spend");
@@ -51,6 +53,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
     { label: "Chats started", get: (t) => num(t.messagingStarted) },
     { label: "Cost / chat", spend: true, get: (t) => money(t.costPerConversation) },
   ];
+  const hist: HistoryRange = searchParams.hist && searchParams.hist in HISTORY_RANGES ? (searchParams.hist as HistoryRange) : "12";
+  const h = await loadHistory(hist, (n) => money(n));
   const visible = cols.filter((c) => showSpend || !c.spend);
 
   return (
@@ -59,7 +63,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
         <h1 className="text-xl font-semibold">Ads (Meta)</h1>
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {(Object.keys(ADS_RANGES) as AdsRange[]).map((k) => (
-            <Link key={k} href={`/marketing?range=${k}`} className={cn("rounded-md px-2.5 py-1 text-xs font-medium", k === range ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800")}>
+            <Link key={k} href={`/marketing?range=${k}&hist=${hist}`} className={cn("rounded-md px-2.5 py-1 text-xs font-medium", k === range ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900" : "text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800")}>
               {ADS_RANGES[k]}
             </Link>
           ))}
@@ -73,6 +77,9 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
         </p>
       )}
 
+      <HistorySection h={h} hist={hist} range={range} showSpend={showSpend} money={money} />
+
+      <h2 className="pt-2 text-sm font-semibold uppercase tracking-wide text-stone-500">{ADS_RANGES[range]} in Meta</h2>
       <div className={cn("grid grid-cols-2 gap-3", showSpend ? "md:grid-cols-4" : "md:grid-cols-3")}>
         {showSpend && <Card label="Spend" value={money(r.overall.spend)} hint={`CPM ${money(r.overall.cpm)}`} />}
         <Card label="Chats started from ads" value={num(r.overall.messagingStarted)} hint={showSpend ? `${money(r.overall.costPerConversation)} per chat` : undefined} />

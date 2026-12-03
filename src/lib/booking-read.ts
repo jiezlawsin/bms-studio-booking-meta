@@ -167,3 +167,51 @@ export async function contactsWithBookings(contacts: { id: string; customerEmail
   const hitPhones = new Set(rows.map((r) => r.phone));
   return new Set(keyed.filter((c) => (c.email && hitEmails.has(c.email)) || (c.phone && hitPhones.has(c.phone))).map((c) => c.id));
 }
+
+/** Statuses that count as a real booking for marketing reports (not pending, rejected, cancelled or expired). */
+export const COUNTED_BOOKING_STATUSES = ["confirmed", "completed", "no_show"];
+
+export interface MonthlyBookingRow {
+  month: string; // YYYY-MM, Manila time
+  bookings: number;
+  /** The customer's first counted booking ever (by email, else last 10 phone digits). */
+  newCustomers: number;
+  bookedValue: number;
+  cancelled: number;
+}
+
+/**
+ * Bookings per month since `from`, with new vs repeat customers. "New" looks at the customer's whole
+ * history, not just the window. One scan of the bookings view; called once per Ads page view.
+ */
+export async function monthlyBookingStats(from: Date): Promise<MonthlyBookingRow[]> {
+  const rows = await prisma.$queryRaw<Array<{ month: string; bookings: number; newCustomers: number; bookedValue: string | null; cancelled: number }>>`
+    WITH b AS (
+      SELECT status, "totalAmount", "createdAt",
+             coalesce(nullif(lower(trim("clientEmail")), ''), nullif(right(regexp_replace("clientPhone", '\\D', '', 'g'), 10), ''), id) AS ckey
+      FROM meta.booking_bookings WHERE "isArchived" = false
+    ), counted AS (
+      SELECT *, row_number() OVER (PARTITION BY ckey ORDER BY "createdAt") AS n
+      FROM b WHERE status::text = ANY(${COUNTED_BOOKING_STATUSES}::text[])
+    ), months AS (
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Manila', 'YYYY-MM') AS month, 1 AS booking, (n = 1)::int AS is_new, "totalAmount" AS value, 0 AS cancelled
+      FROM counted WHERE "createdAt" >= ${from}
+      UNION ALL
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Manila', 'YYYY-MM'), 0, 0, 0, 1
+      FROM b WHERE status::text = 'cancelled' AND "createdAt" >= ${from}
+    )
+    SELECT month, sum(booking)::int AS bookings, sum(is_new)::int AS "newCustomers", sum(value)::text AS "bookedValue", sum(cancelled)::int AS cancelled
+    FROM months GROUP BY month ORDER BY month`;
+  return rows.map((r) => ({ ...r, bookedValue: Number(r.bookedValue ?? 0) }));
+}
+
+/** Received payments minus refunds per month (by received date), for non-archived bookings. */
+export async function monthlyPaidRevenue(from: Date): Promise<Array<{ month: string; paid: number }>> {
+  const rows = await prisma.$queryRaw<Array<{ month: string; paid: string | null }>>`
+    SELECT to_char((coalesce(p."receivedAt", p."createdAt") AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Manila', 'YYYY-MM') AS month,
+           sum(CASE WHEN p."isRefund" THEN -abs(p.amount) ELSE p.amount END)::text AS paid
+    FROM meta.booking_payments p JOIN meta.booking_bookings b ON b.id = p."bookingId"
+    WHERE p."isReceived" = true AND b."isArchived" = false AND coalesce(p."receivedAt", p."createdAt") >= ${from}
+    GROUP BY 1 ORDER BY 1`;
+  return rows.map((r) => ({ month: r.month, paid: Math.round(Number(r.paid ?? 0) * 100) / 100 }));
+}
