@@ -79,7 +79,7 @@ export function SlaChip({ dueAt, warnAt, now, paused, className }: { dueAt: stri
   if (!dueAt) {
     return paused ? (
       <span className={cn("shrink-0 whitespace-nowrap rounded-md border border-dashed border-card-line px-1.5 py-[3px] font-mono text-[10px] font-medium leading-none text-card-muted", className)} title="We replied last. The reply clock starts again when the customer writes.">
-        Waiting on customer
+        Paused
       </span>
     ) : null;
   }
@@ -173,4 +173,21 @@ export function CountUp({ value, format = (n: number) => n.toLocaleString(), cla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   return <span className={className}>{format(Math.round(shown))}</span>;
+}
+
+/**
+ * A pill-shaped dropdown whose label is always centred: a plain span shows the value and an
+ * invisible native select on top handles the choice (Safari ignores text-align on selects).
+ */
+export function PillSelect<T extends string>({ value, options, onChange, className, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string; label: string }) {
+  const current = options.find((o) => o.value === value)?.label ?? value;
+  return (
+    <span className={cn("btn relative justify-center gap-1 px-3", className)}>
+      <span>{current}</span>
+      <svg viewBox="0 0 10 10" className="h-2 w-2 opacity-60" aria-hidden><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+      <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label} className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0">
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </span>
+  );
 }

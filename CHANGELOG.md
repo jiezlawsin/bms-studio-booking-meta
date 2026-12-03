@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.1] — 2026-12-03
+
+Polish after jiez's review of 0.13.0: smaller type, lead panel rebuilt from the v4 mockup.
+
+- **Type scale 2px smaller**: xs 10, sm 12, base 14, lg 16, xl 18. 18px only for page titles and "waiting for a reply"; headings 16px; chat bubbles and composer 14px; card preview 11.5px; reply placeholder 12px.
+- Header assign/status pills use a centered label over an invisible select, so they are centered in Safari too.
+- **Lead panel v4**: short reply-clock tags (Waiting / Due soon / Breach / Booked / Paused / Resolved), tags right under the name, compact field rows with an **A** (auto, jumps to the quote) or **✎** (edited, who/when on hover) marker, one "last msg / first contact" line, compact follow-up row, ⓘ tooltips instead of help text, booking link card with code + copy and a 4-step ladder, ad source as a fold. Team card removed from the lead panel.
+- **Booking history** redesigned: rows with status chip, current booking highlighted, click to expand (paid, attribution, open in booking app), lifetime / paid / since totals. Customer and Activity are collapsible rows; Activity text 10–11px.
+- **Bottom bar is now team stats** (first reply, avg reply, waiting, due soon, breach, on time 7d, leads, links sent, booked). No revenue or ad spend there, and the desk-stats endpoint no longer reads money (fewer queries per refresh).
+- No migration.
+
 ## [0.13.0] — 2026-12-03
 
 New look and lead CRM: the inbox becomes the main workspace with the lead, reply clock and booking proof beside each chat.

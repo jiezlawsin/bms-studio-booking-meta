@@ -106,7 +106,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
                     <AdImage ad={a} size={200} />
                   </div>
                   <div className="p-2.5">
-                    <div className="truncate text-[11px] font-bold" title={a.name}>{a.name}</div>
+                    <div className="truncate text-[11.5px] font-bold" title={a.name}>{a.name}</div>
                     <div className="truncate text-[10px] text-card-muted">{a.campaignName ?? "–"}</div>
                     <div className="mt-1.5 flex items-center justify-between font-mono text-[10px]">
                       <span><b>{num(a.messagingStarted)}</b> leads</span>

@@ -281,7 +281,7 @@ export function InboxClient() {
                       {c.source.kind === "ad" ? `${c.platform === "instagram" ? "IG" : "FB"} ad · ${c.source.label}` : c.source.kind === "link" ? `Link · ${c.source.label}` : "Direct message"}
                       {c.lead ? ` · ${c.lead}` : ""}
                     </div>
-                    <div className={cn("ml-9 mt-1.5 truncate text-[11px]", c.unreadCount > 0 ? "font-medium text-card-ink" : "text-card-muted")}>{c.lastMessagePreview ?? ""}</div>
+                    <div className={cn("ml-9 mt-1.5 truncate text-[11.5px]", c.unreadCount > 0 ? "font-medium text-card-ink" : "text-card-muted")}>{c.lastMessagePreview ?? ""}</div>
                     <div className="ml-9 mt-2 flex flex-wrap items-center gap-1.5">
                       <StageChip stage={c.leadStage} byStaff={c.leadStageBy === "staff"} />
                       {c.hasBookings && c.leadStage !== "booked" && <span className="pill bg-[#d9f2e4] text-[#1d7a4c]" title="Has bookings with us">Past booking</span>}
@@ -326,14 +326,14 @@ export function InboxClient() {
         {selectedId && detail && (
           <>
             <aside className="hidden w-[352px] shrink-0 overflow-y-auto border-l border-line bg-panel min-[1360px]:block">
-              <LeadPanel detail={detail} stats={stats} onChanged={refresh} onDeleted={() => { setSelectedId(null); void loadList(); }} />
+              <LeadPanel detail={detail} onChanged={refresh} onDeleted={() => { setSelectedId(null); void loadList(); }} />
             </aside>
             {panelOpen && (
               <div className="fixed inset-0 z-30 min-[1360px]:hidden" onClick={() => setPanelOpen(false)}>
                 <div className="absolute inset-0 bg-black/40" />
                 <aside onClick={(e) => e.stopPropagation()} className="absolute bottom-0 right-0 top-0 w-[min(380px,100vw)] animate-rise-in overflow-y-auto border-l border-line bg-panel shadow-lift">
                   <button onClick={() => setPanelOpen(false)} className="btn absolute right-3 top-3 z-10 px-2" aria-label="Close"><X className="h-3.5 w-3.5" /></button>
-                  <LeadPanel detail={detail} stats={stats} onChanged={refresh} onDeleted={() => { setSelectedId(null); setPanelOpen(false); void loadList(); }} />
+                  <LeadPanel detail={detail} onChanged={refresh} onDeleted={() => { setSelectedId(null); setPanelOpen(false); void loadList(); }} />
                 </aside>
               </div>
             )}
