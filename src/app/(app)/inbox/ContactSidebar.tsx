@@ -28,6 +28,8 @@ function eventLabel(e: Detail["conversation"]["events"][number], names: Record<s
 
 const EVENT_LABEL: Record<string, string> = {
   reopened: "Reopened by a new customer message",
+  attributed: "Booking attributed to this chat",
+  unattributed: "Booking attribution removed",
   imported: "Imported from Messenger history (go-live)",
   status_changed: "Status changed",
   assigned: "Assigned",
@@ -97,11 +99,61 @@ function DeleteCustomerData({ contactId, onDeleted }: { contactId: string; onDel
   );
 }
 
+function AttributionControl({ conversationId, bookingId, current, hasAd, onChanged }: { conversationId: string; bookingId: string; current: Detail["attribution"]["attributions"][number] | null; hasAd: boolean; onChanged: () => void }) {
+  const { data: session } = useSession();
+  const canEdit = session?.user.permissions.includes("inbox.reply") ?? false;
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function send(method: "POST" | "DELETE", body?: unknown) {
+    setBusy(true);
+    const url = `/api/inbox/conversations/${conversationId}/attribution${method === "DELETE" ? `?bookingId=${encodeURIComponent(bookingId)}` : ""}`;
+    const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    setBusy(false);
+    if (!res.ok) return void toast.error(data.error ?? "Couldn't update attribution");
+    setAsking(false);
+    setReason("");
+    onChanged();
+  }
+
+  if (current) {
+    return (
+      <div className="mt-1 flex items-center gap-2 text-xs">
+        <span className={cn("rounded px-1.5 py-0.5 font-medium", current.method === "meta_referral" ? "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200" : "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300")} title={current.reason ?? undefined}>
+          {current.method === "meta_referral" ? "From ad (verified)" : "Manual"}
+        </span>
+        <span className="truncate text-stone-500">by {current.byUserName ?? "staff"}</span>
+        {canEdit && <button disabled={busy} onClick={() => send("DELETE")} className="ml-auto text-stone-500 underline">Remove</button>}
+      </div>
+    );
+  }
+  if (!canEdit) return null;
+  if (asking) {
+    return (
+      <form onSubmit={(e) => { e.preventDefault(); void send("POST", { bookingId, reason }); }} className="mt-1 space-y-1">
+        <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Why is this booking from this chat?" className="w-full rounded-md border border-stone-300 bg-transparent px-2 py-1 text-xs outline-none dark:border-stone-700" />
+        <div className="flex gap-2 text-xs">
+          <button disabled={busy || !reason.trim()} className="rounded-md bg-stone-900 px-2 py-0.5 font-medium text-white disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900">Attribute</button>
+          <button type="button" onClick={() => setAsking(false)} className="text-stone-500 underline">Cancel</button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <button disabled={busy} onClick={() => (hasAd ? send("POST", { bookingId }) : setAsking(true))} className="mt-1 text-xs font-medium text-stone-700 underline disabled:opacity-50 dark:text-stone-300">
+      {hasAd ? "Booked from this chat's ad" : "Booked from this chat (manual)"}
+    </button>
+  );
+}
+
 function LinkCustomer({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
   const { data: session } = useSession();
   const canEdit = session?.user.permissions.includes("inbox.reply") ?? false;
   const ct = detail.conversation.contact;
   const linked = !!(ct.customerEmail || ct.customerPhone);
+  const suggestions = [...detail.attribution.suggestions.emails, ...detail.attribution.suggestions.phones];
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<BookingCustomer[] | null>(null);
@@ -152,6 +204,18 @@ function LinkCustomer({ detail, onChanged }: { detail: Detail; onChanged: () => 
     <div className="space-y-1">
       <div className="flex justify-between gap-2"><span className="text-stone-500">Email</span><span className="truncate">{ct.customerEmail ?? "Not linked"}</span></div>
       <div className="flex justify-between gap-2"><span className="text-stone-500">Phone</span><span>{ct.customerPhone ?? "Not linked"}</span></div>
+      {canEdit && suggestions.length > 0 && (
+        <div className="rounded-md bg-sky-50 p-2 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-100">
+          <div className="mb-1">Found in the chat. Check it against bookings:</div>
+          <div className="flex flex-wrap gap-1">
+            {suggestions.map((v) => (
+              <button key={v} onClick={() => { setOpen(true); setQ(v); }} className="rounded border border-sky-300 bg-white px-1.5 py-0.5 font-medium dark:border-sky-800 dark:bg-sky-900">
+                {v}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {canEdit && !open && (
         <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-stone-700 underline dark:text-stone-300">
           <Link2 className="h-3 w-3" /> {linked ? "Change linked customer" : "Link customer"}
@@ -214,7 +278,8 @@ export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detai
   const { conversation: c, bookings } = detail;
   const ct = c.contact;
   const name = ct.name ?? (ct.username ? `@${ct.username}` : "Unknown customer");
-  const firstReferral = c.messages.find((m) => m.metadata?.referral)?.metadata?.referral;
+  const { referrals, attributions } = detail.attribution;
+  const attributionFor = new Map(attributions.map((a) => [a.bookingId, a]));
 
   return (
     <div className="space-y-5 p-4 text-sm">
@@ -241,15 +306,19 @@ export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detai
 
       <section>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Source</h3>
-        {firstReferral ? (
-          <div className="flex items-start gap-2 rounded-md bg-orange-50 p-2 text-orange-900 dark:bg-orange-950 dark:text-orange-100">
-            <Megaphone className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <div>{firstReferral.source === "ADS" ? "Meta ad" : firstReferral.source ?? "Link"}</div>
-              {firstReferral.adTitle && <div className="text-xs">{firstReferral.adTitle}</div>}
-              {firstReferral.adId && <div className="text-xs opacity-70">Ad ID {firstReferral.adId}</div>}
-            </div>
-          </div>
+        {referrals.length ? (
+          <ul className="space-y-1">
+            {referrals.map((r) => (
+              <li key={r.id} className="flex items-start gap-2 rounded-md bg-orange-50 p-2 text-orange-900 dark:bg-orange-950 dark:text-orange-100">
+                <Megaphone className="mt-0.5 h-4 w-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="truncate">{r.source === "ADS" ? r.adName ?? "Meta ad" : r.source ?? "Link"}{r.ref ? ` (${r.ref})` : ""}</div>
+                  {r.campaignName && <div className="truncate text-xs">{r.campaignName}</div>}
+                  <div className="text-xs opacity-70">{fullTime(r.receivedAt)}{r.adId && !r.adName ? ` · Ad ID ${r.adId}` : ""}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="text-stone-500">Direct message (no ad data from Meta)</p>
         )}
@@ -266,6 +335,7 @@ export function ContactSidebar({ detail, onChanged, onDeleted }: { detail: Detai
                 <a href={`${BOOKING_APP}/admin/bookings/${b.referenceCode}`} target="_blank" rel="noreferrer" className="font-medium underline">{b.referenceCode}</a>
                 <div className="text-xs text-stone-500">{b.packageName} · {formatInTimeZone(new Date(b.sessionDate), "Asia/Manila", "MMM d, yyyy")} · {b.status}</div>
                 <div className="text-xs">{formatPeso(b.amountPaid)} paid of {formatPeso(b.totalAmount)}</div>
+                <AttributionControl conversationId={c.id} bookingId={b.id} current={attributionFor.get(b.id) ?? null} hasAd={referrals.some((r) => r.adId && new Date(r.receivedAt) <= new Date(b.createdAt))} onChanged={onChanged} />
               </li>
             ))}
           </ul>

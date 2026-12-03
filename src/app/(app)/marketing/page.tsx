@@ -8,6 +8,7 @@ import { ADS_RANGES, loadAdsReport, type AdsRange } from "@/lib/meta/ads-report"
 import type { Totals } from "@/lib/meta/ads-map";
 import { cn, fullTime } from "@/lib/utils";
 import { SyncButton } from "./SyncButton";
+import { loadFunnel } from "@/lib/attribution/report";
 
 export const metadata = { title: "Ads (Meta) · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -39,8 +40,9 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
   const canSync = hasPermission(session, "inbox.manage_settings");
   const range: AdsRange = searchParams.range && searchParams.range in ADS_RANGES ? (searchParams.range as AdsRange) : "30d";
   const r = await loadAdsReport(range);
+  const f = await loadFunnel(r.window.from, r.window.to, r.spendByCampaign, r.campaignNames);
   const cur = r.currency ?? "PHP";
-  const money = (n: number | null) => (n === null ? "–" : new Intl.NumberFormat("en-PH", { style: "currency", currency: cur, maximumFractionDigits: n >= 1000 ? 0 : 2 }).format(n));
+  const money = (n: number | null) => (n === null ? "–" : new Intl.NumberFormat("en-PH", { style: "currency", currency: cur, maximumFractionDigits: n >= 1000 || n === 0 ? 0 : 2 }).format(n));
   const cols: Array<{ label: string; spend?: boolean; get: (t: Totals) => string }> = [
     { label: "Spend", spend: true, get: (t) => money(t.spend) },
     { label: "Impressions", get: (t) => num(t.impressions) },
@@ -105,6 +107,47 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
       </section>
 
       <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+        <h2 className="font-semibold">Ads → bookings</h2>
+        <p className="mb-2 text-xs text-stone-500">
+          {f.bookingsInPeriod} booking{f.bookingsInPeriod === 1 ? "" : "s"} created in this period: {f.attributed} tied to a chat by staff ({f.verified} from an ad, verified), {f.bookingsInPeriod - f.attributed} unattributed. Unattributed bookings are never guessed.
+        </p>
+        {f.rows.length === 0 ? (
+          <p className="text-sm text-stone-500">No ad chats or attributed bookings in this period yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="text-left text-xs text-stone-500">
+                  <th className="pb-1 pr-3 font-medium">Campaign</th>
+                  <th className="pb-1 pr-3 text-right font-medium" title="Customers who messaged from an ad (Meta referral on the chat)">Ad chats</th>
+                  <th className="pb-1 pr-3 text-right font-medium">Qualified</th>
+                  <th className="pb-1 pr-3 text-right font-medium">Bookings</th>
+                  <th className="pb-1 pr-3 text-right font-medium">Booking rate</th>
+                  {showSpend && <th className="pb-1 pr-3 text-right font-medium">Paid revenue</th>}
+                  {showSpend && <th className="pb-1 pr-3 text-right font-medium">Cost / booking</th>}
+                  {showSpend && <th className="pb-1 text-right font-medium" title="Paid revenue ÷ spend">ROAS</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {f.rows.map((row) => (
+                  <tr key={row.campaignId} className="border-t border-stone-100 dark:border-stone-800">
+                    <td className="py-2 pr-3">{row.name}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{num(row.chats)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{num(row.qualified)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{num(row.bookings)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{row.bookingRate === null ? "–" : `${row.bookingRate}%`}</td>
+                    {showSpend && <td className="py-2 pr-3 text-right tabular-nums">{money(row.paid)}</td>}
+                    {showSpend && <td className="py-2 pr-3 text-right tabular-nums">{money(row.costPerBooking)}</td>}
+                    {showSpend && <td className="py-2 text-right tabular-nums">{row.roas === null ? "–" : `${row.roas.toFixed(2)}×`}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
         <h2 className="mb-2 font-semibold">Top ads</h2>
         {r.ads.length === 0 ? (
           <p className="text-sm text-stone-500">No ad results in this period yet.</p>
@@ -144,7 +187,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
       </section>
 
       <p className="text-xs text-stone-500">
-        All figures are Meta&apos;s own reporting, copied daily at 4 AM (last 3 days, plus the last 28 days every Sunday, because Meta corrects recent numbers). &ldquo;Chats started&rdquo; is Meta&apos;s count of new conversations from an ad. Bookings and revenue stay in the booking app; linking them to ads comes next.
+        All figures are Meta&apos;s own reporting, copied daily at 4 AM (last 3 days, plus the last 28 days every Sunday, because Meta corrects recent numbers). &ldquo;Chats started&rdquo; is Meta&apos;s count of new conversations from an ad. Bookings and paid revenue come from the booking app; a booking counts toward the last ad its customer messaged from before booking, only after staff tie it to the chat.
         {r.lastRun && (
           <> Last sync: {r.lastRun.status}{r.lastRun.finishedAt ? `, ${fullTime(r.lastRun.finishedAt)}` : ""} ({r.lastRun.since} to {r.lastRun.until}){r.lastRun.error ? `: ${r.lastRun.error}` : ""}.</>
         )}

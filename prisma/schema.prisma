@@ -406,3 +406,48 @@ model MetaSyncRun {
   @@index([startedAt])
   @@map("sync_runs")
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase 5: attribution. Ad referrals come from webhooks only (never inferred); a booking is
+// linked to a chat only by a staff click.
+// ---------------------------------------------------------------------------------------------
+
+/// A customer opened or continued a chat from an ad, link or plugin (Meta's `referral`).
+model MetaReferral {
+  id         String       @id @default(cuid())
+  platform   MetaPlatform
+  contactId  String // conversations are unique per (platform, contact), so this finds the chat
+  messageId  String? // set when the referral came on a message or postback
+  source     String? // ADS | SHORTLINK | CUSTOMER_CHAT_PLUGIN ...
+  type       String?
+  ref        String?
+  adId       String?
+  adTitle    String?
+  receivedAt DateTime
+  raw        Json?
+  createdAt  DateTime     @default(now())
+
+  @@index([contactId, receivedAt])
+  @@index([adId, receivedAt])
+  @@index([receivedAt])
+  @@map("referrals")
+}
+
+/// One row per booking that staff tied to a chat. No row = unattributed (never guessed).
+model BookingAttribution {
+  id             String   @id @default(cuid())
+  bookingId      String   @unique // studio-booking bookings.id (read through meta.booking_bookings)
+  conversationId String
+  method         String // meta_referral | manual
+  confidence     String // verified | staff_asserted
+  firstTouchAdId String?
+  lastTouchAdId  String?
+  reason         String?
+  byUserId       String
+  byUserName     String?
+  createdAt      DateTime @default(now())
+
+  @@index([conversationId])
+  @@index([lastTouchAdId])
+  @@map("booking_attributions")
+}
