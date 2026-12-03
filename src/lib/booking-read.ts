@@ -66,6 +66,7 @@ export interface BookingSummary {
   packageName: string;
   totalAmount: string;
   amountPaid: string;
+  createdAt: Date;
 }
 
 /** Bookings whose email or phone a staff member has confirmed for this contact. */
@@ -75,12 +76,40 @@ export async function bookingsForContact(email: string | null, phone: string | n
   if (!email && !digits) return [];
   return prisma.$queryRaw<BookingSummary[]>`
     SELECT id, "referenceCode", status, "clientName", "clientEmail", "clientPhone", "sessionDate", "startTime",
-           "packageName", "totalAmount"::text AS "totalAmount", "amountPaid"::text AS "amountPaid"
+           "packageName", "totalAmount"::text AS "totalAmount", "amountPaid"::text AS "amountPaid", "createdAt"
     FROM meta.booking_bookings
     WHERE "isArchived" = false
       AND ((${email}::text IS NOT NULL AND lower("clientEmail") = lower(${email}))
         OR (${digits}::text IS NOT NULL AND right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) = ${digits}))
     ORDER BY "sessionDate" DESC LIMIT 10`;
+}
+
+/** One booking, only if it matches the contact's confirmed email or phone (attribution guard). */
+export async function bookingForContact(bookingId: string, email: string | null, phone: string | null): Promise<{ id: string; createdAt: Date; referenceCode: string } | null> {
+  const digits = phoneKey(phone);
+  email = normalizeEmail(email);
+  if (!email && !digits) return null;
+  const rows = await prisma.$queryRaw<{ id: string; createdAt: Date; referenceCode: string }[]>`
+    SELECT id, "createdAt", "referenceCode" FROM meta.booking_bookings
+    WHERE id = ${bookingId}
+      AND ((${email}::text IS NOT NULL AND lower("clientEmail") = lower(${email}))
+        OR (${digits}::text IS NOT NULL AND right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) = ${digits}))`;
+  return rows[0] ?? null;
+}
+
+/** Received payments and refunds for a set of bookings (ROAS). */
+export async function paymentsForBookings(ids: string[]): Promise<Array<{ bookingId: string; amount: number; isReceived: boolean; isRefund: boolean }>> {
+  if (!ids.length) return [];
+  const rows = await prisma.$queryRaw<Array<{ bookingId: string; amount: string; isReceived: boolean; isRefund: boolean }>>`
+    SELECT "bookingId", amount::text AS amount, "isReceived", "isRefund" FROM meta.booking_payments WHERE "bookingId" = ANY(${ids})`;
+  return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+}
+
+/** Non-archived bookings created in a window, for the "unattributed" count. */
+export async function bookingIdsCreatedBetween(from: Date, to: Date): Promise<string[]> {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM meta.booking_bookings WHERE "isArchived" = false AND "createdAt" >= ${from} AND "createdAt" < ${to}`;
+  return rows.map((r) => r.id);
 }
 
 export interface BookingCustomer {

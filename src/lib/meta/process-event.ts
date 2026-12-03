@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errorText, logError } from "@/lib/logger";
 import { broadcastInbox } from "@/lib/realtime";
 import { metaConfig } from "./config";
-import { normalizeMessagingItem, previewText, type MessageEvent, type NormalizedEvent, type Platform } from "./normalize";
+import { normalizeMessagingItem, previewText, type MessageEvent, type NormalizedEvent, type Platform, type Referral } from "./normalize";
 import { classifySender } from "./sender";
 import { nextAttemptAt } from "./retry";
 import { refreshContactProfile } from "./profiles";
@@ -45,6 +45,23 @@ async function upsertConversation(tx: Prisma.TransactionClient, e: NormalizedEve
   return { contact, conversation };
 }
 
+async function saveReferral(tx: Prisma.TransactionClient, platform: Platform, contactId: string, r: Referral, at: Date, messageId: string | null) {
+  await tx.metaReferral.create({
+    data: {
+      platform,
+      contactId,
+      messageId,
+      source: r.source ?? null,
+      type: r.type ?? null,
+      ref: r.ref ?? null,
+      adId: r.adId ?? null,
+      adTitle: r.adTitle ?? null,
+      receivedAt: at,
+      raw: r.raw ? (r.raw as Prisma.InputJsonValue) : undefined,
+    },
+  });
+}
+
 async function handleMessage(tx: Prisma.TransactionClient, e: MessageEvent, text?: string): Promise<Outcome> {
   const sender = classifySender(e, metaConfig.appId(), metaConfig.automatedAppIds());
 
@@ -81,6 +98,9 @@ async function handleMessage(tx: Prisma.TransactionClient, e: MessageEvent, text
         : undefined,
     },
   });
+
+  // Attribution: remember which ad/link opened or continued this chat (customer messages only).
+  if (e.referral && sender === "customer") await saveReferral(tx, e.platform, contact.id, e.referral, e.timestamp, created.id);
 
   // SLA, using the conversation as it was before this message (status, last reply time).
   // Our own app's echoes ("staff") are skipped: markSent closes the timer with the sender's id.
@@ -157,10 +177,17 @@ async function applyEvent(tx: Prisma.TransactionClient, e: NormalizedEvent): Pro
       await tx.message.updateMany({ where: { mid: { in: e.mids }, deliveryStatus: { in: ["queued", "sent"] } }, data: { deliveryStatus: "delivered" } });
       return { status: "processed" };
     }
-    case "referral":
-      // Thread opened from an ad/link without a message yet. Kept in webhook_events (payload)
-      // until Phase 5 adds referral tracking; no empty conversation is created for it.
+    case "referral": {
+      // Thread opened from an ad/link without a message yet: remember it on the contact, but
+      // don't create an empty conversation. The first message then shows the ad in the sidebar.
+      const contact = await tx.metaContact.upsert({
+        where: { platform_platformUserId: { platform: e.platform, platformUserId: e.customerId } },
+        create: { platform: e.platform, platformUserId: e.customerId },
+        update: {},
+      });
+      await saveReferral(tx, e.platform, contact.id, e.referral, e.timestamp, null);
       return { status: "processed" };
+    }
     default:
       return { status: "ignored" };
   }

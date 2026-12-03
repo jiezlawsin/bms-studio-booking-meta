@@ -17,6 +17,10 @@ export interface AdsReport {
   ads: Array<{ id: string; name: string; status: string | null; thumbnailUrl: string | null; campaignName: string | null } & Totals>;
   currency: string | null;
   lastRun: { status: string; finishedAt: Date | null; error: string | null; since: string; until: string } | null;
+  /** Manila-day window as UTC instants [from, to), for joining with bookings and chats. */
+  window: { from: Date; to: Date };
+  spendByCampaign: Map<string, number>;
+  campaignNames: Map<string, string>;
 }
 
 /**
@@ -58,5 +62,9 @@ export async function loadAdsReport(range: AdsRange): Promise<AdsReport> {
       }),
     currency: account?.currency ?? null,
     lastRun,
+    // since/until are Manila calendar days stored as UTC midnights; shift by -8h for real instants.
+    window: { from: new Date(since.getTime() - 8 * 3_600_000), to: new Date(until.getTime() + 86_400_000 - 8 * 3_600_000) },
+    spendByCampaign: new Map(groupTotals(data, (r) => r.campaignId).map((g) => [g.key, g.spend])),
+    campaignNames: new Map(campaigns.map((c) => [c.id, c.name])),
   };
 }

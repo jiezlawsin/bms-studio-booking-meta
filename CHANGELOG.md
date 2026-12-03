@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.0] — 2026-12-03
+
+Phase 5: ads → bookings attribution (internal bookings and payments stay the financial truth).
+
+- Ad source is saved for every chat that starts from an ad (Messenger `referral` on the message, or a standalone referral event), in a new `referrals` table. Existing message referrals are carried over by the migration. The sidebar's Source section shows the ad and campaign names.
+- "Found in the chat": emails and PH mobile numbers the customer typed are suggested for linking the customer (one click opens the booking search). Suggestions are never linked automatically.
+- On each linked booking, staff can press "Booked from this chat's ad" or "Booked from this chat (manual)". If the chat came from an ad before the booking was made it is saved as **from ad, verified**; otherwise it is **manual** and needs a reason. Only bookings that match the linked customer's email or phone can be attributed. Each attribution or removal is written to the chat's activity.
+- Ads page: new "Ads → bookings" table per campaign: ad chats, qualified (tag), bookings, booking rate, paid revenue (received payments minus refunds, from the booking app), cost per booking and ROAS. Peso columns need `marketing.view_spend`. Bookings nobody tied to a chat are counted as unattributed, never guessed.
+- Migration `20261203190000_attribution` (`referrals`, `booking_attributions`).
+
 ## [0.8.0] — 2026-12-03
 
 Phase 4: ads reports (read-only, Meta's own figures).
