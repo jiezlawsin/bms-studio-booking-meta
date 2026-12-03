@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.1] — 2026-12-03
+
+- Connect Facebook Page: when `me/accounts` comes back without the Page (common for Pages owned through a Business portfolio), ask Meta for the configured Page directly with the login token.
+- When connecting still fails, Integration health shows the login type (Login for Business or classic scopes) and which permissions Facebook granted, declined or left out. Only permission names are shown.
+
 ## [0.5.0] — 2026-12-03
 
 Meta App Review readiness (round 1: Messenger).

@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Link2, RotateCcw, XCircle } from "lucide-react";
-import { CONNECT_ERRORS } from "@/lib/meta/connect";
+import { CONNECT_ERRORS, CONNECT_SCOPES } from "@/lib/meta/connect";
+
+const missingScopes = (granted: string | null) => CONNECT_SCOPES.filter((s) => !(granted ?? "").split(",").includes(s));
 import { fullTime } from "@/lib/utils";
 
 interface Health {
@@ -33,7 +35,9 @@ interface MetaLive {
 }
 
 /** Live Page status from Meta plus the "Connect Facebook Page" login (owner only). */
-function PageConnection({ connect, connectedPage }: { connect: string | null; connectedPage: string | null }) {
+type Diag = { granted: string | null; declined: string | null; login: string | null };
+
+function PageConnection({ connect, connectedPage, diag }: { connect: string | null; connectedPage: string | null; diag?: Diag }) {
   const [live, setLive] = useState<MetaLive | null>(null);
   useEffect(() => {
     fetch("/api/health/meta", { cache: "no-store" })
@@ -62,7 +66,17 @@ function PageConnection({ connect, connectedPage }: { connect: string | null; co
         </p>
       )}
       {connect && connect !== "ok" && (
-        <p className="mt-3 rounded-md bg-red-50 p-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">{CONNECT_ERRORS[connect] ?? "Connecting didn't finish. Try again."}</p>
+        <div className="mt-3 space-y-1 rounded-md bg-red-50 p-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+          <p>{CONNECT_ERRORS[connect] ?? "Connecting didn't finish. Try again."}</p>
+          {diag && (diag.granted !== null || diag.login) && (
+            <ul className="text-xs">
+              {diag.login && <li>Login type: {diag.login === "business" ? "Facebook Login for Business (configuration)" : "classic scopes (META_LOGIN_CONFIG_ID not set)"}</li>}
+              <li>Granted: {diag.granted || "none"}</li>
+              {diag.declined && <li>Declined or removed: {diag.declined}</li>}
+              {missingScopes(diag.granted).length > 0 && <li className="font-medium">Missing: {missingScopes(diag.granted).join(", ")}</li>}
+            </ul>
+          )}
+        </div>
       )}
       <ul className="mt-3 space-y-1 text-sm">
         {live === null ? (
@@ -84,7 +98,7 @@ function PageConnection({ connect, connectedPage }: { connect: string | null; co
   );
 }
 
-export function HealthClient({ connect = null, connectedPage = null }: { connect?: string | null; connectedPage?: string | null }) {
+export function HealthClient({ connect = null, connectedPage = null, diag }: { connect?: string | null; connectedPage?: string | null; diag?: Diag }) {
   const [data, setData] = useState<Health | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -114,7 +128,7 @@ export function HealthClient({ connect = null, connectedPage = null }: { connect
   return (
     <div className="h-full space-y-4 overflow-y-auto p-4 md:p-6">
       <h1 className="text-lg font-semibold">Integration health</h1>
-      <PageConnection connect={connect} connectedPage={connectedPage} />
+      <PageConnection connect={connect} connectedPage={connectedPage} diag={diag} />
       <div className="grid gap-4 md:grid-cols-2">
         <section className={card}>
           <h2 className="mb-2 text-sm font-semibold">Setup</h2>

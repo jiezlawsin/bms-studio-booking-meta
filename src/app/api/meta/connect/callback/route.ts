@@ -53,8 +53,23 @@ export async function GET(req: NextRequest) {
       token: userToken,
       params: { fields: "id,name,access_token,tasks", limit: 100 },
     });
-    const picked = pickPage(data.data ?? [], metaConfig.pageId());
-    if (!picked.ok) return done({ connect: picked.reason });
+    let picked = pickPage(data.data ?? [], metaConfig.pageId());
+    if (!picked.ok && picked.reason !== "no_messaging_task") {
+      // Pages owned by a Business portfolio don't always appear in me/accounts. Ask for ours directly.
+      const direct = await graphRequest<ManagedPage>(metaConfig.pageId(), { token: userToken, params: { fields: "id,name,access_token" }, maxRetries: 0 }).catch(() => null);
+      if (direct?.data.access_token) picked = { ok: true, page: direct.data };
+    }
+    if (!picked.ok) {
+      // Tell the owner what Facebook actually granted (permission names only, nothing secret).
+      const perms = await graphRequest<{ data: { permission: string; status: string }[] }>("me/permissions", { token: userToken, maxRetries: 0 }).catch(() => null);
+      const rows = perms?.data.data ?? [];
+      return done({
+        connect: picked.reason,
+        granted: rows.filter((r) => r.status === "granted").map((r) => r.permission).join(","),
+        declined: rows.filter((r) => r.status !== "granted").map((r) => r.permission).join(","),
+        login: process.env.META_LOGIN_CONFIG_ID ? "business" : "scope",
+      });
+    }
     const pageToken = picked.page.access_token;
     if (!pageToken) return done({ connect: "no_messaging_task" });
     await graphRequest(`${picked.page.id}/subscribed_apps`, {
