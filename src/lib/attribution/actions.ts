@@ -1,9 +1,10 @@
 import type { Session } from "next-auth";
 import { prisma } from "@/lib/prisma";
-import { bookingForContact } from "@/lib/booking-read";
+import { bookingBriefs, bookingForContact } from "@/lib/booking-read";
 import { visibilityWhere } from "@/lib/inbox/queries";
 import { actorName } from "@/lib/inbox/send";
 import { extractContactDetails, planAttribution } from "./rules";
+import { SIGNAL_LABEL, type Signal } from "./matcher";
 
 type Result = { ok: true } | { ok: false; status: number; error: string };
 
@@ -26,6 +27,7 @@ export async function attributeBooking(session: Session, conversationId: string,
   await prisma.$transaction(async (tx) => {
     const before = await tx.bookingAttribution.findUnique({ where: { bookingId } });
     await tx.bookingAttribution.upsert({ where: { bookingId }, create: { bookingId, ...data }, update: data });
+    await tx.bookingAttributionDismissal.deleteMany({ where: { bookingId, conversationId } });
     await tx.conversationEvent.create({
       data: {
         conversationId,
@@ -47,6 +49,12 @@ export async function removeAttribution(session: Session, conversationId: string
   if (!row) return { ok: false, status: 404, error: "Not attributed to this chat" };
   await prisma.$transaction([
     prisma.bookingAttribution.delete({ where: { id: row.id } }),
+    // Automatic linking (booking link, match finder) must not put it back.
+    prisma.bookingAttributionDismissal.upsert({
+      where: { bookingId_conversationId: { bookingId, conversationId } },
+      create: { bookingId, conversationId, byUserId: session.user.id },
+      update: {},
+    }),
     prisma.conversationEvent.create({
       data: { conversationId, type: "unattributed", actorUserId: session.user.id, actorName: actorName(session), before: { method: row.method, adId: row.lastTouchAdId } },
     }),
@@ -79,4 +87,42 @@ export async function attributionContext(contactId: string, conversationId: stri
       phones: found.phones.filter((p) => p.slice(-10) !== linkedDigits),
     },
   };
+}
+
+/** Staff confirm a match-finder suggestion: becomes an attribution (ads from the chat's referrals). */
+export async function confirmSuggestion(session: Session, suggestionId: string): Promise<Result> {
+  const s = await prisma.bookingMatchSuggestion.findUnique({ where: { id: suggestionId } });
+  if (!s) return { ok: false, status: 404, error: "Suggestion not found (already handled?)" };
+  const conversation = await prisma.conversation.findFirst({ where: { AND: [{ id: s.conversationId }, visibilityWhere(session)] } });
+  if (!conversation) return { ok: false, status: 404, error: "Conversation not found" };
+  const [booking] = await bookingBriefs([s.bookingId]);
+  if (!booking) return { ok: false, status: 404, error: "Booking not found" };
+  const referrals = await prisma.metaReferral.findMany({ where: { contactId: conversation.contactId }, select: { adId: true, receivedAt: true } });
+  const plan = planAttribution(referrals, booking.createdAt);
+  const reason = `Match finder (confirmed): ${s.signals.map((k) => SIGNAL_LABEL[k as Signal] ?? k).join("; ")}`;
+  const data = { conversationId: s.conversationId, ...plan, reason, byUserId: session.user.id, byUserName: actorName(session) };
+  await prisma.$transaction(async (tx) => {
+    await tx.bookingAttribution.upsert({ where: { bookingId: s.bookingId }, create: { bookingId: s.bookingId, ...data }, update: data });
+    await tx.bookingMatchSuggestion.deleteMany({ where: { bookingId: s.bookingId } });
+    await tx.bookingAttributionDismissal.deleteMany({ where: { bookingId: s.bookingId, conversationId: s.conversationId } });
+    await tx.conversationEvent.create({
+      data: { conversationId: s.conversationId, type: "attributed", actorUserId: session.user.id, actorName: actorName(session), after: { bookingRef: booking.referenceCode, method: plan.method, adId: plan.lastTouchAdId, via: "match_finder" } },
+    });
+  });
+  return { ok: true };
+}
+
+/** "Not this chat": the pair is never suggested or auto-tied again. */
+export async function rejectSuggestion(session: Session, suggestionId: string): Promise<Result> {
+  const s = await prisma.bookingMatchSuggestion.findUnique({ where: { id: suggestionId } });
+  if (!s) return { ok: false, status: 404, error: "Suggestion not found (already handled?)" };
+  await prisma.$transaction([
+    prisma.bookingMatchSuggestion.delete({ where: { id: s.id } }),
+    prisma.bookingAttributionDismissal.upsert({
+      where: { bookingId_conversationId: { bookingId: s.bookingId, conversationId: s.conversationId } },
+      create: { bookingId: s.bookingId, conversationId: s.conversationId, byUserId: session.user.id },
+      update: {},
+    }),
+  ]);
+  return { ok: true };
 }

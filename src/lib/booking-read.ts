@@ -69,18 +69,22 @@ export interface BookingSummary {
   createdAt: Date;
 }
 
-/** Bookings whose email or phone a staff member has confirmed for this contact. */
-export async function bookingsForContact(email: string | null, phone: string | null): Promise<BookingSummary[]> {
+/**
+ * Bookings whose email or phone a staff member has confirmed for this contact, plus any booking
+ * already tied to the chat (`tiedIds`, e.g. through its booking link under another email).
+ */
+export async function bookingsForContact(email: string | null, phone: string | null, tiedIds: string[] = []): Promise<BookingSummary[]> {
   const digits = phoneKey(phone);
   email = normalizeEmail(email);
-  if (!email && !digits) return [];
+  if (!email && !digits && !tiedIds.length) return [];
   return prisma.$queryRaw<BookingSummary[]>`
     SELECT id, "referenceCode", status, "clientName", "clientEmail", "clientPhone", "sessionDate", "startTime",
            "packageName", "totalAmount"::text AS "totalAmount", "amountPaid"::text AS "amountPaid", "createdAt"
     FROM meta.booking_bookings
     WHERE "isArchived" = false
       AND ((${email}::text IS NOT NULL AND lower("clientEmail") = lower(${email}))
-        OR (${digits}::text IS NOT NULL AND right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) = ${digits}))
+        OR (${digits}::text IS NOT NULL AND right(regexp_replace("clientPhone", '\\D', '', 'g'), 10) = ${digits})
+        OR id = ANY(${tiedIds}::text[]))
     ORDER BY "sessionDate" DESC LIMIT 10`;
 }
 
@@ -214,4 +218,86 @@ export async function monthlyPaidRevenue(from: Date): Promise<Array<{ month: str
     WHERE p."isReceived" = true AND b."isArchived" = false AND coalesce(p."receivedAt", p."createdAt") >= ${from}
     GROUP BY 1 ORDER BY 1`;
   return rows.map((r) => ({ month: r.month, paid: Math.round(Number(r.paid ?? 0) * 100) / 100 }));
+}
+
+export interface ChatRefBooking {
+  id: string;
+  chatRef: string;
+  createdAt: Date;
+  referenceCode: string;
+  clientEmail: string;
+  clientPhone: string;
+}
+
+/**
+ * Recent bookings made through a chat booking link (bookings."chatRef") that aren't tied to a chat
+ * yet. Needs the chatRef column in meta.booking_bookings (docs/sql/booking-chat-ref-view.sql).
+ */
+export async function unattributedChatRefBookings(since: Date, limit = 50): Promise<ChatRefBooking[]> {
+  return prisma.$queryRaw<ChatRefBooking[]>`
+    SELECT b.id, b."chatRef", b."createdAt", b."referenceCode", b."clientEmail", b."clientPhone"
+    FROM meta.booking_bookings b
+    LEFT JOIN meta.booking_attributions a ON a."bookingId" = b.id
+    WHERE b."chatRef" IS NOT NULL AND b."isArchived" = false AND b."createdAt" >= ${since} AND a.id IS NULL
+    ORDER BY b."createdAt" ASC
+    LIMIT ${limit}`;
+}
+
+export interface MatchableBooking {
+  id: string;
+  referenceCode: string;
+  createdAt: Date;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+}
+
+/**
+ * Bookings with no chat tie that the match finder hasn't looked at yet, plus recent ones (made in
+ * the last 3 days) last looked at over an hour ago, since their chat may still be arriving.
+ * Rejected and expired bookings are skipped. Newest first.
+ */
+export async function bookingsToMatch(since: Date, limit: number): Promise<MatchableBooking[]> {
+  return prisma.$queryRaw<MatchableBooking[]>`
+    SELECT b.id, b."referenceCode", b."createdAt", b."clientName", b."clientEmail", b."clientPhone"
+    FROM meta.booking_bookings b
+    LEFT JOIN meta.booking_attributions a ON a."bookingId" = b.id
+    LEFT JOIN meta.booking_match_scans s ON s."bookingId" = b.id
+    WHERE b."isArchived" = false AND a.id IS NULL AND b."createdAt" >= ${since}
+      AND b.status::text NOT IN ('rejected', 'expired')
+      AND (s."bookingId" IS NULL OR (b."createdAt" > now() - interval '3 days' AND s."scannedAt" < now() - interval '1 hour'))
+    ORDER BY b."createdAt" DESC
+    LIMIT ${limit}`;
+}
+
+/** The booking form's social media answers (meta.booking_social_handles). Empty if the view isn't there yet. */
+export async function socialHandlesFor(ids: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!ids.length) return out;
+  try {
+    const rows = await prisma.$queryRaw<{ bookingId: string; value: string }[]>`
+      SELECT "bookingId", value FROM meta.booking_social_handles WHERE "bookingId" = ANY(${ids}::text[])`;
+    for (const r of rows) out.set(r.bookingId, [...(out.get(r.bookingId) ?? []), r.value]);
+  } catch {
+    // view not created yet (docs/sql/booking-chat-ref-view.sql): no clue, matching still works
+  }
+  return out;
+}
+
+export interface BookingBrief {
+  id: string;
+  referenceCode: string;
+  clientName: string;
+  packageName: string;
+  sessionDate: Date;
+  createdAt: Date;
+  totalAmount: string;
+  status: string;
+}
+
+export async function bookingBriefs(ids: string[]): Promise<BookingBrief[]> {
+  if (!ids.length) return [];
+  return prisma.$queryRaw<BookingBrief[]>`
+    SELECT id, "referenceCode", "clientName", "packageName", "sessionDate", "createdAt", "totalAmount"::text AS "totalAmount", status::text AS status
+    FROM meta.booking_bookings WHERE id = ANY(${ids}::text[])`;
 }

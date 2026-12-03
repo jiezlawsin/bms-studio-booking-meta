@@ -16,7 +16,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   const conversation = await getConversation(guard.session, params.id);
   if (!conversation) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [bookings, staff, allTags, attribution] = await Promise.all([
-    bookingsForContact(conversation.contact.customerEmail, conversation.contact.customerPhone),
+    prisma.bookingAttribution
+      .findMany({ where: { conversationId: conversation.id }, select: { bookingId: true } })
+      .then((tied) => bookingsForContact(conversation.contact.customerEmail, conversation.contact.customerPhone, tied.map((t) => t.bookingId))),
     listActiveStaff(),
     prisma.tag.findMany({ orderBy: [{ isSystem: "desc" }, { name: "asc" }], select: { id: true, name: true, color: true, isSystem: true } }),
     attributionContext(conversation.contactId, conversation.id, { email: conversation.contact.customerEmail, phone: conversation.contact.customerPhone }),

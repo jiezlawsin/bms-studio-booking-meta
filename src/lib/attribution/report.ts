@@ -10,6 +10,7 @@ export interface FunnelReport {
   bookingsInPeriod: number;
   attributed: number;
   verified: number;
+  matched: number;
 }
 
 /**
@@ -67,5 +68,6 @@ export async function loadFunnel(from: Date, to: Date, spendByCampaign: Map<stri
     bookingsInPeriod: bookingIds.length,
     attributed: attributions.length,
     verified: attributions.filter((a) => a.confidence === "verified").length,
+    matched: attributions.filter((a) => a.confidence === "matched").length,
   };
 }

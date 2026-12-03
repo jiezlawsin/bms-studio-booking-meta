@@ -121,8 +121,8 @@ function AttributionControl({ conversationId, bookingId, current, hasAd, onChang
   if (current) {
     return (
       <div className="mt-1 flex items-center gap-2 text-xs">
-        <span className={cn("rounded px-1.5 py-0.5 font-medium", current.method === "meta_referral" ? "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200" : "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300")} title={current.reason ?? undefined}>
-          {current.method === "meta_referral" ? "From ad (verified)" : "Manual"}
+        <span className={cn("rounded px-1.5 py-0.5 font-medium", current.method === "meta_referral" ? "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200" : current.method === "booking_link" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300")} title={current.reason ?? undefined}>
+          {current.method === "meta_referral" ? "From ad (verified)" : current.method === "booking_link" ? (current.lastTouchAdId ? "Booking link · from ad" : "Booking link (verified)") : "Manual"}
         </span>
         <span className="truncate text-stone-500">by {current.byUserName ?? "staff"}</span>
         {canEdit && <button disabled={busy} onClick={() => send("DELETE")} className="ml-auto text-stone-500 underline">Remove</button>}

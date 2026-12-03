@@ -36,6 +36,15 @@ export function InboxClient() {
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selectedId;
 
+  // Deep link from Booking matches: /inbox?chat=<conversationId>
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("chat");
+    if (id) {
+      setStatus("all");
+      setSelectedId(id);
+    }
+  }, []);
+
   useEffect(() => {
     const t = setTimeout(() => setQuery(q.trim()), 300);
     return () => clearTimeout(t);

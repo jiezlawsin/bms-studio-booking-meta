@@ -2,15 +2,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Activity, BarChart3, Inbox, LogOut, Settings, Timer } from "lucide-react";
+import { Activity, BarChart3, Inbox, Link2, LogOut, Settings, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ThemeSwitch } from "./ThemeSwitch";
 
-export function AppNav({ name, canManage, canMarketing }: { name: string; canManage: boolean; canMarketing: boolean }) {
+export function AppNav({ name, canManage, canMarketing, canMatch }: { name: string; canManage: boolean; canMarketing: boolean; canMatch: boolean }) {
   const path = usePathname();
   const items = [
     { href: "/inbox", label: "Inbox", icon: Inbox, show: true },
     { href: "/sla", label: "Reply times", icon: Timer, show: canManage },
     { href: "/marketing", label: "Ads (Meta)", icon: BarChart3, show: canMarketing },
+    { href: "/matches", label: "Booking matches", icon: Link2, show: canMatch },
     { href: "/settings", label: "Settings", icon: Settings, show: canManage },
     { href: "/health", label: "Integration health", icon: Activity, show: canManage },
   ].filter((i) => i.show);
@@ -31,7 +33,9 @@ export function AppNav({ name, canManage, canMarketing }: { name: string; canMan
           <span className="hidden md:inline">{label}</span>
         </Link>
       ))}
-      <div className="mt-auto hidden truncate px-2 pb-2 text-xs text-stone-400 md:block">{name}</div>
+      <div className="mt-auto" />
+      <ThemeSwitch />
+      <div className="hidden truncate px-2 pb-2 pt-1 text-xs text-stone-400 md:block">{name}</div>
       <button
         onClick={() => signOut({ callbackUrl: "/login" })}
         title="Sign out"

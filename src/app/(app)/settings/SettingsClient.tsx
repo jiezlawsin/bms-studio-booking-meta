@@ -130,7 +130,7 @@ function QuickRepliesSection() {
         <div>
           <h2 className="font-semibold">Quick replies</h2>
           <p className="mb-3 text-sm text-stone-500">
-            Staff type <code>/</code> and the shortcut in the reply box to insert one. <code>{"{first_name}"}</code> and <code>{"{name}"}</code> are filled with the customer&apos;s name.
+            Staff type <code>/</code> and the shortcut in the reply box to insert one. <code>{"{first_name}"}</code> and <code>{"{name}"}</code> are filled with the customer&apos;s name, and <code>{"{booking_link}"}</code> with this chat&apos;s booking link (bookings made through it are tied to the chat automatically).
           </p>
         </div>
         {!form && <button onClick={() => setForm({ ...emptyReply })} className={cn(primary, "ml-auto shrink-0")}><Plus className="mr-1 inline h-4 w-4" />New</button>}
