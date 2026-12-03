@@ -13,7 +13,6 @@ export async function slaOnCustomerMessage(
   conversation: Conversation,
   message: { id: string; sentAt: Date },
 ): Promise<void> {
-  if (conversation.isImported) return;
   const open = await tx.slaObligation.findFirst({ where: { conversationId: conversation.id, closedAt: null }, select: { id: true } });
   const cfg = open ? null : await loadSlaConfig(tx);
   if (!cfg) return;

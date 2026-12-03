@@ -28,6 +28,7 @@ function eventLabel(e: Detail["conversation"]["events"][number], names: Record<s
 
 const EVENT_LABEL: Record<string, string> = {
   reopened: "Reopened by a new customer message",
+  imported: "Imported from Messenger history (go-live)",
   status_changed: "Status changed",
   assigned: "Assigned",
   note_added: "Note added",

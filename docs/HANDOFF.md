@@ -52,7 +52,7 @@ a separate repo). Priorities, in order:
 | --- | --- | --- |
 | 0 | Meta setup (owner): Business Verification, developer app, IG Professional and linked to the Page, personal staff logins | Developer app done. Verification, IG link check and staff logins are still to do |
 | 1 | Foundation + receive-only inbox | **Done** (v0.1.0, PR #1 merged into `develop`). Tested end to end locally against the dev DB |
-| 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | **Part 1 done (v0.2.0):** replies, echo matching, assign/status, notes, tags. **Part 2 so far (v0.4.0):** quick replies with `/`, Settings page (quick replies, tags), link a chat to a booking customer (search bookings or enter email/phone) with their bookings in the sidebar and a "Booked" marker in the list. **Still to do:** booking draft from chat (needs a booking-app endpoint), go-live backfill, Instagram replies. **On hold (jiez, 3 Dec):** media copy to storage; Meta's own photo links are enough for now |
+| 2 | Working inbox: replies (outbox + Send API), echo matching, assign/status, notes, tags, quick replies, media copy, booking draft from chat, go-live backfill | **Part 1 done (v0.2.0):** replies, echo matching, assign/status, notes, tags. **Part 2 so far (v0.4.0):** quick replies with `/`, Settings page (quick replies, tags), link a chat to a booking customer (search bookings or enter email/phone) with their bookings in the sidebar and a "Booked" marker in the list. **Go-live prep (v0.7.0, branch `feat/backfill-retention`, stacked on v0.6.0):** "Import recent chats" on Integration health and the daily 90-day retention purge. **Still to do:** booking draft from chat (needs a booking-app endpoint), Instagram replies. **On hold (jiez, 3 Dec):** media copy to storage; Meta's own photo links are enough for now |
 | 3 | SLA engine: pure engine, locked SLA tables, chat-hours settings, countdown chips, sweep cron + alerts, SLA dashboard | **Built (v0.6.0, branch `feat/sla-engine`):** engine in `src/lib/sla/` (unit tested), `sla_obligations` (closed rows locked by a trigger; DELETE allowed for retention) and `sla_settings` (targets 5/10 min, warn 80%, **placeholder chat hours 09:00-21:00 daily** until jiez gives the real ones), countdown chip + "Waiting for reply / Overdue" filter, per-minute `meta-sla-sweep` cron (Realtime alert, ids only), Reply times page `/sla` (manage_settings). Resolving a chat closes the wait as "resolved" (not a reply). Migration `20261203120000_sla_engine` to apply on dev. **Not done:** owner email on breach, SLA adjustments UI, booking conversion beside speed (needs Phase 5) |
 | 4 | Ads analytics: ads sync cron, backfill, marketing pages, `marketing.*` permissions | — |
 | 5 | Attribution: referrals, booking links with a conversation token, identity suggestions, manual attribution, ROAS report | — |
@@ -120,6 +120,13 @@ What Meta asks for, and what's ready (v0.3.0):
 - Round 2: Instagram DMs (`instagram_basic`, `instagram_manage_messages`) + Human Agent (the form says it needs `instagram_business_manage_messages`).
 - Round 3: `ads_read` after Phase 4.
 - v0.5.0 adds the "Connect Facebook Page" button so the screencast shows the real permission dialog. Meta setup for it: add the **Facebook Login for Business** product, set Valid OAuth Redirect URI `https://<domain>/api/meta/connect/callback`, create a configuration (User access token, the 4 round-1 permissions) and put its id in `META_LOGIN_CONFIG_ID`. `NEXT_PUBLIC_APP_URL` must be the public domain.
+### Merge rule (jiez, 3 Dec 2026)
+Don't merge feature PRs until Meta App Review is complete, so inbox-dev stays exactly as the reviewer sees it. New branches stack on the previous feature branch; merge them in order afterwards (PR #10 v0.6.0, then v0.7.0, ...), applying each migration on dev.
+
+### Import + retention usage estimate (v0.7.0)
+- Import: one-time, ~1 Graph call and ~50 small writes per thread; a few hundred threads stay far inside limits.
+- Retention cron: 1 invocation a day, five batched DELETEs that remove nothing on most days. Keeps the DB at roughly 90 days of chat (estimate in architecture-and-plan.md).
+
 ### SLA usage estimate (v0.6.0)
 - Per customer message: +2 small queries (open obligation lookup, settings) and 2 writes when a wait opens. Per reply: +3 queries/writes. At ~100 chats/day that is well under 1,000 extra queries a day.
 - `meta-sla-sweep` runs every minute: 1,440 Vercel invocations/day (Pro allows it), each two indexed queries on `sla_obligations` that return nothing when idle. Countdowns run in the browser, no polling.
@@ -176,7 +183,7 @@ features) and adds a `CHANGELOG.md` entry. Ask the owner before committing and p
    In Development mode, only app-role users' messages arrive.
 3. **Booking-app PR** (studio-booking): add the `inbox.*` keys to its `permissions.ts` so they show on
    the Roles page. Create personal staff logins.
-4. **Phase 2, part 2 (rest):** "Create booking draft" from a chat (needs a small secret-protected endpoint in studio-booking) and the go-live backfill. Quick replies, the Settings page and customer linking shipped in v0.4.0 (migration `20261203090000_quick_replies`). Media copy is on hold by jiez's choice.
+4. **Phase 2, part 2 (rest):** "Create booking draft" from a chat (needs a small secret-protected endpoint in studio-booking). The go-live import shipped in v0.7.0. Quick replies, the Settings page and customer linking shipped in v0.4.0 (migration `20261203090000_quick_replies`). Media copy is on hold by jiez's choice.
 5. Later: booking-app touchpoints (alert widget, badge, cards) and the SSO PR.
 
 ## 8. Gotchas learned

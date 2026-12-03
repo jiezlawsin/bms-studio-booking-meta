@@ -148,6 +148,7 @@ model Message {
 
   @@index([conversationId, sentAt])
   @@index([deliveryStatus, nextSendAt])
+  @@index([sentAt]) // 90-day retention purge
   @@map("messages")
 }
 

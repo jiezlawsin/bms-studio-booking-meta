@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Link2, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, Download, Link2, RotateCcw, XCircle } from "lucide-react";
 import { CONNECT_ERRORS, CONNECT_SCOPES } from "@/lib/meta/connect";
 
 const missingScopes = (granted: string | null) => CONNECT_SCOPES.filter((s) => !(granted ?? "").split(",").includes(s));
@@ -98,6 +98,63 @@ function PageConnection({ connect, connectedPage, diag }: { connect: string | nu
   );
 }
 
+/** Go-live import of recent Messenger threads, one page per request until done. */
+function ImportHistory() {
+  const [days, setDays] = useState(7);
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<{ conversations: number; newConversations: number; messages: number } | null>(null);
+
+  async function run() {
+    if (!window.confirm(`Import Messenger chats active in the last ${days} days? Existing messages are skipped, and imported history doesn't count toward reply times.`)) return;
+    setRunning(true);
+    const total = { conversations: 0, newConversations: 0, messages: 0 };
+    setProgress(total);
+    let after: string | undefined;
+    try {
+      for (let i = 0; i < 40; i++) {
+        const res = await fetch("/api/meta/backfill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days, after }) });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error ?? "Import failed");
+        total.conversations += body.conversations;
+        total.newConversations += body.newConversations;
+        total.messages += body.messages;
+        setProgress({ ...total });
+        if (!body.next) break;
+        after = body.next;
+      }
+      toast.success(`Imported ${total.messages} messages from ${total.conversations} chats`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Import failed");
+    }
+    setRunning(false);
+  }
+
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-stone-900">
+      <h2 className="mb-1 text-sm font-semibold">Import recent chats</h2>
+      <p className="mb-3 text-sm text-stone-500">
+        Run once at go-live so the inbox doesn&apos;t start empty. Pulls the latest 50 messages of each Messenger chat active in the period. Safe to run again: messages already here are skipped. Imported history is left out of reply times.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={running} className="rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm dark:border-stone-700 dark:bg-stone-900">
+          <option value={7}>Last 7 days</option>
+          <option value={14}>Last 14 days</option>
+          <option value={30}>Last 30 days</option>
+        </select>
+        <button onClick={run} disabled={running} className="inline-flex items-center gap-1 rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900">
+          <Download className="h-4 w-4" />
+          {running ? "Importing…" : "Import"}
+        </button>
+        {progress && (
+          <span className="text-sm text-stone-500">
+            {progress.conversations} chats ({progress.newConversations} new), {progress.messages} messages
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function HealthClient({ connect = null, connectedPage = null, diag }: { connect?: string | null; connectedPage?: string | null; diag?: Diag }) {
   const [data, setData] = useState<Health | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -129,6 +186,7 @@ export function HealthClient({ connect = null, connectedPage = null, diag }: { c
     <div className="h-full space-y-4 overflow-y-auto p-4 md:p-6">
       <h1 className="text-lg font-semibold">Integration health</h1>
       <PageConnection connect={connect} connectedPage={connectedPage} diag={diag} />
+      <ImportHistory />
       <div className="grid gap-4 md:grid-cols-2">
         <section className={card}>
           <h2 className="mb-2 text-sm font-semibold">Setup</h2>
