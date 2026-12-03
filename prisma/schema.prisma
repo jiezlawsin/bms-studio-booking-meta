@@ -316,3 +316,93 @@ model SlaSettings {
 
   @@map("sla_settings")
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase 4: ads reports. Read-only copies of Meta's reporting, refreshed by meta-ads-sync.
+// ---------------------------------------------------------------------------------------------
+
+model MetaAdAccount {
+  id           String   @id // digits, without "act_"
+  name         String?
+  currency     String?
+  timezoneName String?
+  syncedAt     DateTime @default(now())
+
+  @@map("ad_accounts")
+}
+
+model MetaCampaign {
+  id          String    @id
+  accountId   String
+  name        String
+  status      String? // effective_status
+  objective   String?
+  updatedTime DateTime?
+  syncedAt    DateTime  @default(now())
+
+  @@index([accountId])
+  @@map("ad_campaigns")
+}
+
+model MetaAdSet {
+  id         String   @id
+  campaignId String
+  name       String
+  status     String?
+  syncedAt   DateTime @default(now())
+
+  @@index([campaignId])
+  @@map("ad_sets")
+}
+
+model MetaAd {
+  id           String   @id
+  adsetId      String?
+  campaignId   String?
+  name         String
+  status       String?
+  thumbnailUrl String?
+  syncedAt     DateTime @default(now())
+
+  @@index([campaignId])
+  @@map("ads")
+}
+
+/// One row per ad per day (ad account time zone). The sync rewrites its whole date window, so
+/// Meta's late corrections replace older numbers. Reports read only this table.
+model MetaAdInsightDaily {
+  adId             String
+  date             DateTime @db.Date
+  campaignId       String?
+  adsetId          String?
+  spend            Decimal  @db.Decimal(12, 2)
+  impressions      Int
+  reach            Int
+  clicks           Int
+  linkClicks       Int
+  messagingStarted Int
+  actions          Json?
+  syncedAt         DateTime @default(now())
+
+  @@id([adId, date])
+  @@index([date])
+  @@map("ad_insights_daily")
+}
+
+/// One row per sync run, shown on the Marketing page.
+model MetaSyncRun {
+  id         String    @id @default(cuid())
+  job        String // ads_daily | ads_manual
+  since      String
+  until      String
+  status     String // running | ok | throttled | failed
+  rows       Int       @default(0)
+  apiCalls   Int       @default(0)
+  maxUsage   Int       @default(0)
+  error      String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([startedAt])
+  @@map("sync_runs")
+}

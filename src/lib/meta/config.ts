@@ -6,6 +6,10 @@ export const metaConfig = {
   systemUserToken: () => process.env.META_SYSTEM_USER_TOKEN ?? "",
   pageId: () => process.env.META_PAGE_ID ?? "",
   igAccountId: () => process.env.META_IG_ACCOUNT_ID ?? "",
+  /** Ad account id, digits only (the number after act= in Ads Manager). */
+  adAccountId: () => (process.env.META_AD_ACCOUNT_ID ?? "").replace(/^act_/, ""),
+  /** Token with ads_read for the ad account (a System User token). Never the Page token. */
+  adsToken: () => process.env.META_ADS_TOKEN ?? "",
   graphVersion: () => process.env.META_GRAPH_API_VERSION || "v21.0",
   /** Local testing only: point Graph calls at a mock server. Never set in Vercel. */
   graphBaseUrl: () => process.env.META_GRAPH_BASE_URL || "https://graph.facebook.com",

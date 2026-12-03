@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0] — 2026-12-03
+
+Phase 4: ads reports (read-only, Meta's own figures).
+
+- New tables (meta schema): ad account, campaigns, ad sets, ads, daily ad-level insights (spend, impressions, reach, clicks, link clicks, "messaging conversations started", raw actions) and sync runs. Migration `20261203170000_ads_reports`.
+- `meta-ads-sync` cron: daily at 04:00 Manila (last 3 days) and Sundays 04:30 (last 28 days). Upserts campaigns/ad sets/ads and replaces the whole insight window in one transaction, so Meta's late corrections overwrite old numbers. Stops if Meta's usage header passes 75%. Each run is logged.
+- New "Ads (Meta)" page: spend, chats started from ads, cost per chat, link clicks, CTR, CPM, impressions; campaigns table and top 20 ads with thumbnails; 7/30/90 days. Owner can "Sync" (the first press backfills 90 days).
+- New permission keys `marketing.view` (results) and `marketing.view_spend` (peso figures). The owner gets both.
+- New env vars `META_AD_ACCOUNT_ID` and `META_ADS_TOKEN` (System User token with ads_read). Without them the sync is off and the page says so.
+
 ## [0.7.0] — 2026-12-03
 
 Go-live prep.
