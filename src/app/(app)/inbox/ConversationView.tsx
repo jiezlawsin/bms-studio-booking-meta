@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { ArrowLeft, FileText, Megaphone, RotateCw, StickyNote, Zap } from "lucide-react";
+import { ArrowLeft, FileText, Link2, Megaphone, RotateCw, StickyNote, Zap } from "lucide-react";
 import { cn, fullTime, windowLeft } from "@/lib/utils";
 import { formatInTimeZone } from "date-fns-tz";
 import type { Detail, Message, Note, Status } from "./types";
 import { Avatar, PlatformBadge, SlaChip, STATUS_STYLE, TagChip, useNow } from "./bits";
 import { fillQuickReply, matchQuickReplies, slashQuery, type QuickReplyLike } from "@/lib/inbox/quick-replies";
+import { fillBookingLink, hasBookingLinkPlaceholder } from "@/lib/attribution/booking-link";
 
 const SENDER_LABEL: Record<Message["sender"], string> = {
   customer: "",
@@ -93,10 +94,39 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
   const suggestions = query === null ? [] : matchQuickReplies(query, quickReplies);
   const picked = suggestions[Math.min(pick, suggestions.length - 1)];
 
-  function insertQuickReply(r: QuickReplyLike) {
-    setDraft(fillQuickReply(r.body, c.contact.name ?? c.contact.username));
+  /** This chat's booking link (code made on first use). Bookings made through it tie to this chat. */
+  async function getBookingLink(): Promise<string | null> {
+    const r = await call(`/api/inbox/conversations/${c.id}/booking-link`, "POST");
+    if (!r.ok) {
+      toast.error(String(r.data.error ?? "Couldn't make the booking link"));
+      return null;
+    }
+    return String(r.data.url);
+  }
+
+  async function insertQuickReply(r: QuickReplyLike) {
+    let body = fillQuickReply(r.body, c.contact.name ?? c.contact.username);
+    if (hasBookingLinkPlaceholder(body)) body = fillBookingLink(body, (await getBookingLink()) ?? "");
+    setDraft(body);
     setPick(0);
     requestAnimationFrame(() => box.current?.focus());
+  }
+
+  async function insertBookingLink() {
+    const url = await getBookingLink();
+    if (!url) return;
+    const el = box.current;
+    const start = el?.selectionStart ?? draft.length;
+    const end = el?.selectionEnd ?? draft.length;
+    const before = draft.slice(0, start);
+    const pad = before && !/\s$/.test(before) ? " " : "";
+    const next = before + pad + url + draft.slice(end);
+    setDraft(next);
+    const caret = (before + pad + url).length;
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(caret, caret);
+    });
   }
 
   const timeline: TimelineItem[] = [
@@ -283,6 +313,15 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
                   <Zap className="h-3 w-3" /> Quick replies
                 </button>
               )}
+              {mode === "reply" && !replyClosed && (
+                <button
+                  onClick={() => void insertBookingLink()}
+                  title="Insert this chat's booking link. A booking made through it is tied to this chat automatically."
+                  className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  <Link2 className="h-3 w-3" /> Booking link
+                </button>
+              )}
               <span className={cn("ml-auto", replyClosed ? "text-red-600" : detail.replyMode === "human_agent" ? "text-amber-700 dark:text-amber-400" : "text-stone-500")}>
                 {replyClosed
                   ? "Reply window closed (7 days since the customer's last message)"
@@ -304,7 +343,7 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
                         key={r.id}
                         onMouseDown={(e) => {
                           e.preventDefault();
-                          insertQuickReply(r);
+                          void insertQuickReply(r);
                         }}
                         className={cn("block w-full px-3 py-1.5 text-left", r === picked ? "bg-stone-100 dark:bg-stone-800" : "hover:bg-stone-50 dark:hover:bg-stone-800/60")}
                       >
@@ -335,7 +374,7 @@ export function ConversationView({ detail, onBack, onChanged }: { detail: Detail
                     }
                     if (picked && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing))) {
                       e.preventDefault();
-                      return insertQuickReply(picked);
+                      return void insertQuickReply(picked);
                     }
                   }
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

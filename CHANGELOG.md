@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.0] — 2026-12-03
+
+Phase 6 step 2: tie bookings to chats (booking link + match finder).
+
+- **Booking link**: new "Booking link" button in the reply box inserts `www.aninagstudio.ph/?c=CODE` (one code per chat, made on first use, new `conversations.bookingRef`). Quick replies can use `{booking_link}`. Needs studio-booking 1.98.0, which saves the code on the booking.
+- The meta-retry cron (every 10 min) ties bookings carrying a chat's code to that chat as verified (`method: booking_link`), with ad ids from the chat's referrals, and fills the contact's email/phone when empty.
+- **Match finder** (new Booking matches page, hourly cron `meta-match-finder`, needs `inbox.view_all`): auto-ties a booking only when exactly one chat has the booking's email, phone or reference typed in it (or staff-linked); name and booking-form social-media-answer matches go to a confirm list (This chat / Not this one). "Check older bookings" scans from a month before the first chat. Every automatic tie has Undo; undone or rejected pairs are never re-added (`booking_attribution_dismissals`).
+- Contact sidebar lists bookings tied to the chat even under another email; Ads page counts verified vs match-finder ties.
+- Migration `20261204090000_booking_link`; `docs/sql/booking-chat-ref-view.sql` (owner, once per environment) adds `chatRef` to `meta.booking_bookings` and a `meta.booking_social_handles` view. Until it's run, booking-link tying quietly does nothing.
+- Usage: ~1-1.5k small queries/day for the hourly scan plus one indexed query per 10-minute run.
+
 ## [0.10.1] — 2026-12-03
 
 - Fix: Ads, Reply times and Settings pages couldn't scroll when taller than the screen (their scroll container had no height).

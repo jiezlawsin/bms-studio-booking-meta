@@ -12,6 +12,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/meta-match-finder",
+      "schedule": "15 * * * *"
+    },
+    {
       "path": "/api/cron/meta-retention",
       "schedule": "0 19 * * *"
     },

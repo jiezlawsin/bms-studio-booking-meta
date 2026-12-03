@@ -116,7 +116,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
       <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
         <h2 className="font-semibold">Ads → bookings</h2>
         <p className="mb-2 text-xs text-stone-500">
-          {f.bookingsInPeriod} booking{f.bookingsInPeriod === 1 ? "" : "s"} created in this period: {f.attributed} tied to a chat by staff ({f.verified} from an ad, verified), {f.bookingsInPeriod - f.attributed} unattributed. Unattributed bookings are never guessed.
+          {f.bookingsInPeriod} booking{f.bookingsInPeriod === 1 ? "" : "s"} created in this period: {f.attributed} tied to a chat ({f.verified} verified by an ad or booking link, {f.matched} by the match finder, the rest by staff), {f.bookingsInPeriod - f.attributed} not tied yet. See Booking matches for likely chats.
         </p>
         {f.rows.length === 0 ? (
           <p className="text-sm text-stone-500">No ad chats or attributed bookings in this period yet.</p>

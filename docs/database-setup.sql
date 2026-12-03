@@ -56,7 +56,8 @@ CREATE OR REPLACE VIEW meta.booking_staff AS
 CREATE OR REPLACE VIEW meta.booking_bookings AS
   SELECT b.id, b."referenceCode", b.status, b."createdAt", b."clientName", b."clientEmail",
          b."clientPhone", b."sessionDate", b."startTime", b."endTime", b."packageId",
-         p.name AS "packageName", b."totalAmount", b."amountPaid", b."isArchived"
+         p.name AS "packageName", b."totalAmount", b."amountPaid", b."isArchived",
+         b."chatRef" -- booking-link code (studio-booking migration 20261203000000_booking_chat_ref)
   FROM public.bookings b
   JOIN public.packages p ON p.id = b."packageId";
 
@@ -66,10 +67,17 @@ CREATE OR REPLACE VIEW meta.booking_payments AS
          pr."receivedAt", pr."isRefund"
   FROM public.payment_records pr;
 
+-- Match finder clue: the booking form's social media answer, found by the custom field's label.
+CREATE OR REPLACE VIEW meta.booking_social_handles AS
+  SELECT v."bookingId", v.value
+  FROM public.booking_custom_field_values v
+  JOIN public.custom_fields f ON f.id = v."customFieldId"
+  WHERE f.label ~* '(social|facebook|instagram|messenger|\mfb\M|\mig\M)' AND btrim(v.value) <> '';
+
 GRANT SELECT ON meta.booking_staff_auth, meta.booking_role_permissions, meta.booking_staff,
-                meta.booking_bookings, meta.booking_payments TO meta_app;
+                meta.booking_bookings, meta.booking_payments, meta.booking_social_handles TO meta_app;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON meta.booking_staff_auth, meta.booking_role_permissions,
-                meta.booking_staff, meta.booking_bookings, meta.booking_payments FROM meta_app;
+                meta.booking_staff, meta.booking_bookings, meta.booking_payments, meta.booking_social_handles FROM meta_app;
 
 -- After this, connect as meta_app through the pooler:
 --   user:  meta_app.<project-ref>

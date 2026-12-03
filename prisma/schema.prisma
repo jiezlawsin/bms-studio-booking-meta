@@ -68,7 +68,7 @@ model MetaContact {
   username         String? // Instagram handle
   profilePicUrl    String?
   profileFetchedAt DateTime?
-  // Set only by staff, never guessed. Used to suggest booking matches.
+  // Set by staff, or from a booking made through this chat's booking link. Never guessed.
   customerEmail    String?
   customerPhone    String?
   createdAt        DateTime     @default(now())
@@ -101,6 +101,8 @@ model Conversation {
   slaCycle              Int                @default(0)
   slaDueAt              DateTime?
   slaWarnAt             DateTime?
+  // Code for this chat's booking link (?c=CODE), made the first time staff insert the link.
+  bookingRef            String?            @unique
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
 
@@ -447,12 +449,13 @@ model MetaReferral {
   @@map("referrals")
 }
 
-/// One row per booking that staff tied to a chat. No row = unattributed (never guessed).
+/// One row per booking tied to a chat: by staff, or automatically when the booking carries this
+/// chat's booking-link code. No row = unattributed (never guessed).
 model BookingAttribution {
   id             String   @id @default(cuid())
   bookingId      String   @unique // studio-booking bookings.id (read through meta.booking_bookings)
   conversationId String
-  method         String // meta_referral | manual
+  method         String // meta_referral | booking_link | manual
   confidence     String // verified | staff_asserted
   firstTouchAdId String?
   lastTouchAdId  String?
@@ -464,4 +467,41 @@ model BookingAttribution {
   @@index([conversationId])
   @@index([lastTouchAdId])
   @@map("booking_attributions")
+}
+
+/// Staff removed a booking from a chat. Automatic linking (booking link, match finder) never
+/// re-adds that pair; a staff click still can (and clears this row).
+model BookingAttributionDismissal {
+  bookingId      String
+  conversationId String
+  byUserId       String
+  createdAt      DateTime @default(now())
+
+  @@id([bookingId, conversationId])
+  @@map("booking_attribution_dismissals")
+}
+
+/// Match finder: a likely chat for a booking with no tie yet. Staff confirm (becomes an
+/// attribution) or reject (becomes a dismissal); both delete the suggestion.
+model BookingMatchSuggestion {
+  id             String   @id @default(cuid())
+  bookingId      String
+  conversationId String
+  score          Int
+  signals        String[] @default([])
+  createdAt      DateTime @default(now())
+
+  @@unique([bookingId, conversationId])
+  @@index([score])
+  @@map("booking_match_suggestions")
+}
+
+/// Bookings the match finder already looked at (recent ones are looked at again hourly).
+model BookingMatchScan {
+  bookingId        String   @id
+  bookingCreatedAt DateTime
+  scannedAt        DateTime @default(now())
+
+  @@index([bookingCreatedAt])
+  @@map("booking_match_scans")
 }
