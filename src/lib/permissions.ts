@@ -10,6 +10,8 @@ export const INBOX_PERMISSIONS = [
   "inbox.reply", // send replies
   "inbox.assign", // assign / reassign conversations
   "inbox.manage_settings", // integration health, replay, quick replies, SLA targets
+  "marketing.view", // ads reports (results only: impressions, clicks, conversations)
+  "marketing.view_spend", // peso figures in ads reports (spend, cost per result)
 ] as const;
 
 export type InboxPermission = (typeof INBOX_PERMISSIONS)[number];

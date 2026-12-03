@@ -6,6 +6,7 @@ import { getConversation, replyWindowEndsAt } from "@/lib/inbox/queries";
 import { replyMode } from "@/lib/inbox/reply-window";
 import { assignConversation, setConversationStatus } from "@/lib/inbox/actions";
 import { bookingsForContact, listActiveStaff } from "@/lib/booking-read";
+import { attributionContext } from "@/lib/attribution/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +15,11 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!guard.ok) return guard.response;
   const conversation = await getConversation(guard.session, params.id);
   if (!conversation) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const [bookings, staff, allTags] = await Promise.all([
+  const [bookings, staff, allTags, attribution] = await Promise.all([
     bookingsForContact(conversation.contact.customerEmail, conversation.contact.customerPhone),
     listActiveStaff(),
     prisma.tag.findMany({ orderBy: [{ isSystem: "desc" }, { name: "asc" }], select: { id: true, name: true, color: true, isSystem: true } }),
+    attributionContext(conversation.contactId, conversation.id, { email: conversation.contact.customerEmail, phone: conversation.contact.customerPhone }),
   ]);
   const names = Object.fromEntries(staff.map((s) => [s.id, s.name ?? s.email]));
   const mode = replyMode(conversation.lastCustomerMessageAt);
@@ -27,6 +29,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     staffNames: names,
     staff: staff.map((s) => ({ id: s.id, name: s.name ?? s.email })),
     allTags,
+    attribution,
     replyWindowEndsAt: replyWindowEndsAt(conversation.lastCustomerMessageAt),
     replyMode: mode.kind,
     replyModeEndsAt: mode.kind === "closed" ? null : mode.endsAt,

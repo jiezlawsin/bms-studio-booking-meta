@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.9.0] — 2026-12-03
+
+Phase 5: ads → bookings attribution (internal bookings and payments stay the financial truth).
+
+- Ad source is saved for every chat that starts from an ad (Messenger `referral` on the message, or a standalone referral event), in a new `referrals` table. Existing message referrals are carried over by the migration. The sidebar's Source section shows the ad and campaign names.
+- "Found in the chat": emails and PH mobile numbers the customer typed are suggested for linking the customer (one click opens the booking search). Suggestions are never linked automatically.
+- On each linked booking, staff can press "Booked from this chat's ad" or "Booked from this chat (manual)". If the chat came from an ad before the booking was made it is saved as **from ad, verified**; otherwise it is **manual** and needs a reason. Only bookings that match the linked customer's email or phone can be attributed. Each attribution or removal is written to the chat's activity.
+- Ads page: new "Ads → bookings" table per campaign: ad chats, qualified (tag), bookings, booking rate, paid revenue (received payments minus refunds, from the booking app), cost per booking and ROAS. Peso columns need `marketing.view_spend`. Bookings nobody tied to a chat are counted as unattributed, never guessed.
+- Migration `20261203190000_attribution` (`referrals`, `booking_attributions`).
+
+## [0.8.0] — 2026-12-03
+
+Phase 4: ads reports (read-only, Meta's own figures).
+
+- New tables (meta schema): ad account, campaigns, ad sets, ads, daily ad-level insights (spend, impressions, reach, clicks, link clicks, "messaging conversations started", raw actions) and sync runs. Migration `20261203170000_ads_reports`.
+- `meta-ads-sync` cron: daily at 04:00 Manila (last 3 days) and Sundays 04:30 (last 28 days). Upserts campaigns/ad sets/ads and replaces the whole insight window in one transaction, so Meta's late corrections overwrite old numbers. Stops if Meta's usage header passes 75%. Each run is logged.
+- New "Ads (Meta)" page: spend, chats started from ads, cost per chat, link clicks, CTR, CPM, impressions; campaigns table and top 20 ads with thumbnails; 7/30/90 days. Owner can "Sync" (the first press backfills 90 days).
+- New permission keys `marketing.view` (results) and `marketing.view_spend` (peso figures). The owner gets both.
+- New env vars `META_AD_ACCOUNT_ID` and `META_ADS_TOKEN` (System User token with ads_read). Without them the sync is off and the page says so.
+
+## [0.7.0] — 2026-12-03
+
+Go-live prep.
+
+- Import recent chats (Integration health): pulls Messenger threads active in the last 7, 14 or 30 days, with the latest 50 messages each, through the Conversations API. One page of 25 threads per request until done. Safe to re-run (messages are keyed by Meta's id). Imported messages carry `metadata.imported`, never create reply timers, and new threads are marked imported (open if the customer spoke last, otherwise resolved).
+- New messages on an imported chat do start reply timers (the SLA engine no longer skips imported conversations; history is excluded because the import never creates timers).
+- 90-day retention: a daily cron at 03:00 Manila deletes chats inactive for 90 days (with their notes, tags, events and SLA rows), messages and attachments older than 90 days, older audit events and SLA rows, and contacts left with no chat. Batched deletes, meta schema only.
+- Migration `20261203150000_retention_index` (index on `messages.sentAt`).
+
 ## [0.6.0] — 2026-12-03
 
 Phase 3: SLA monitoring (reply targets).

@@ -1,7 +1,27 @@
 {
-  "regions": ["hnd1"],
+  "regions": [
+    "hnd1"
+  ],
   "crons": [
-    { "path": "/api/cron/meta-retry", "schedule": "*/10 * * * *" },
-    { "path": "/api/cron/meta-sla-sweep", "schedule": "* * * * *" }
+    {
+      "path": "/api/cron/meta-retry",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/meta-sla-sweep",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/meta-retention",
+      "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/cron/meta-ads-sync?days=3",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/cron/meta-ads-sync?days=28",
+      "schedule": "30 20 * * 0"
+    }
   ]
 }

@@ -68,10 +68,15 @@ export interface Detail {
     tags: TagRef[];
     events: { id: string; type: string; actorName: string | null; createdAt: string; before: unknown; after: unknown }[];
   };
-  bookings: { id: string; referenceCode: string; status: string; packageName: string; sessionDate: string; totalAmount: string; amountPaid: string }[];
+  bookings: { id: string; referenceCode: string; status: string; packageName: string; sessionDate: string; totalAmount: string; amountPaid: string; createdAt: string }[];
   staffNames: Record<string, string>;
   staff: { id: string; name: string }[];
   allTags: (TagRef & { isSystem: boolean })[];
+  attribution: {
+    referrals: { id: string; source: string | null; ref: string | null; adId: string | null; adName: string | null; campaignName: string | null; receivedAt: string }[];
+    attributions: { bookingId: string; method: string; confidence: string; lastTouchAdId: string | null; reason: string | null; byUserName: string | null; createdAt: string }[];
+    suggestions: { emails: string[]; phones: string[] };
+  };
   replyWindowEndsAt: string | null;
   replyMode: "standard" | "human_agent" | "closed";
   replyModeEndsAt: string | null;

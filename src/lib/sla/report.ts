@@ -16,19 +16,19 @@ export function rangeStart(range: ReportRange, now = new Date()): Date {
 
 /**
  * One query for closed obligations opened in the range (at ~100 chats a day, 30 days is a few
- * thousand small rows), plus two counts for what is waiting right now. Imported threads are excluded.
+ * thousand small rows), plus two counts for what is waiting right now. Imported history never
+ * creates obligations (the import writes messages directly), so it is excluded by construction.
  */
 export async function loadSlaReport(range: ReportRange): Promise<{ summary: SlaSummary; waiting: number; overdue: number; from: Date }> {
   const now = new Date();
   const from = rangeStart(range, now);
-  const notImported = { conversation: { isImported: false } };
   const [rows, waiting, overdue, staff] = await Promise.all([
     prisma.slaObligation.findMany({
-      where: { ...notImported, openedAt: { gte: from }, closedAt: { not: null } },
+      where: { openedAt: { gte: from }, closedAt: { not: null } },
       select: { kind: true, closeReason: true, responder: true, respondingUserId: true, businessSeconds: true, breached: true },
     }),
-    prisma.slaObligation.count({ where: { ...notImported, closedAt: null } }),
-    prisma.slaObligation.count({ where: { ...notImported, closedAt: null, dueAt: { lte: now } } }),
+    prisma.slaObligation.count({ where: { closedAt: null } }),
+    prisma.slaObligation.count({ where: { closedAt: null, dueAt: { lte: now } } }),
     listActiveStaff().catch(() => []),
   ]);
   const names = new Map(staff.map((s) => [s.id, s.name ?? s.email]));
