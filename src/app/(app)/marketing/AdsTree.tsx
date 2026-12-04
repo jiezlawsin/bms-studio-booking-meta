@@ -55,11 +55,11 @@ export function AdsTree({ tree, funnel, showSpend, currency, estimated = false }
     </>
   );
   const empty = (n: number) => Array.from({ length: n }).map((_, i) => <td key={i} className="px-2 py-2 text-right text-muted">·</td>);
-  const outcomeCols = showSpend ? 4 : 2;
+  const outcomeCols = showSpend ? 7 : 4;
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[940px] text-[11px]">
+      <table className="w-full min-w-[1120px] text-[11px]">
         <thead>
           <tr className="lbl text-left">
             <th className="px-2 pb-2 font-medium">Campaign / ad set / ad</th>
@@ -71,6 +71,11 @@ export function AdsTree({ tree, funnel, showSpend, currency, estimated = false }
             {showSpend && <th className="px-2 pb-2 text-right font-medium" title="Spend ÷ leads">CPL</th>}
             <th className="px-2 pb-2 text-right font-medium" title="Bookings tied to chats from this campaign">Booked</th>
             <th className="px-2 pb-2 text-right font-medium" title="Booked ÷ ad chats in the inbox">Conv</th>
+            <th className="bg-ok/[.06] px-2 pb-2 text-right font-medium">
+              <span className="inline-flex items-center gap-1">Repeat <InfoTip text="Share of known ad chats that were past customers." /></span>
+            </th>
+            <th className="px-2 pb-2 text-right font-medium" title="Bookings that were the customer's first">New cust.</th>
+            {showSpend && <th className="px-2 pb-2 text-right font-medium" title="Spend ÷ new customers">Cost / new</th>}
             {showSpend && <th className="px-2 pb-2 text-right font-medium">Revenue</th>}
             {showSpend && <th className="px-2 pb-2 text-right font-medium" title="Paid revenue ÷ spend">ROAS</th>}
           </tr>
@@ -98,6 +103,18 @@ export function AdsTree({ tree, funnel, showSpend, currency, estimated = false }
                   {metaCells(c)}
                   <td className="num px-2 py-2 text-right font-bold">{f ? `${est}${num(Math.round(f.bookings))}` : "0"}</td>
                   <td className="num px-2 py-2 text-right">{f?.bookingRate == null ? "–" : `${est}${f.bookingRate}%`}</td>
+                  <td className="whitespace-nowrap bg-ok/[.06] px-2 py-2 text-right">
+                    {f?.repeatShare == null ? (
+                      <span className="text-muted">–</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5" title={`${Math.round(f.repeatChats)} of ${Math.round(f.knownChats)} known ad chats`}>
+                        <span className="inline-flex h-1.5 w-12 overflow-hidden rounded-full bg-panel2"><i className="block h-full bg-ok" style={{ width: `${f.repeatShare}%` }} /></span>
+                        <span className="font-mono text-[10px] text-muted">{Math.round(f.repeatShare)}%</span>
+                      </span>
+                    )}
+                  </td>
+                  <td className="num px-2 py-2 text-right">{f ? `${est}${num(Math.round(f.newBookings))}` : "0"}</td>
+                  {showSpend && <td className="num px-2 py-2 text-right">{f?.costPerNew == null ? "–" : `${est}${money(f.costPerNew)}`}</td>}
                   {showSpend && <td className="num px-2 py-2 text-right">{est}{money(f?.paid ?? 0)}</td>}
                   {showSpend && (
                     <td className={cn("num px-2 py-2 text-right font-bold", f?.roas != null && (f.roas >= 1 ? "text-ok" : "text-danger"))}>{f?.roas == null ? "–" : `${est}${f.roas.toFixed(2)}×`}</td>

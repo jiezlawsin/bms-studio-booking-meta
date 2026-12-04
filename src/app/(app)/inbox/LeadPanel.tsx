@@ -9,7 +9,7 @@ import { formatDuration, slaState } from "@/lib/sla/engine";
 import { INTENTS, INTENT_LABEL, LEAD_FIELD_KEYS, LEAD_FIELD_LABEL, type LeadFieldKey } from "@/lib/leads/fields";
 import { ladderIndex } from "@/lib/inbox/booking-progress";
 import type { Detail } from "./types";
-import { PriorityBadge, StageSteps, useNow } from "./bits";
+import { CustomerBadge, PriorityBadge, StageSteps, useNow } from "./bits";
 import { BookingHistory, ContactSidebar, StageEditor, TagRow } from "./ContactSidebar";
 
 const TZ = "Asia/Manila";
@@ -340,12 +340,97 @@ function AdSource({ detail }: { detail: Detail }) {
   );
 }
 
+async function postCustomer(id: string, action: string): Promise<boolean> {
+  const res = await fetch(`/api/inbox/conversations/${id}/customer-type`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+  if (!res.ok) toast.error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "Couldn't save");
+  return res.ok;
+}
+
+const CUSTOMER_LABEL = { new: "New", repeat: "Repeat", maybe: "Repeat?" } as const;
+
+/** New / Repeat pill with its menu (auto, mark new, mark repeat). Not known yet = a quiet "Customer ▾". */
+function CustomerMenu({ detail, canEdit, onChanged }: { detail: Detail; canEdit: boolean; onChanged: () => void }) {
+  const c = detail.conversation;
+  const [open, setOpen] = useState(false);
+  const past = c.customerPast?.length ?? 0;
+  const pill = c.customerType ? <CustomerBadge type={c.customerType} past={past} showNew /> : <span className="pill border border-card-line text-card-muted" title="Not known yet: no email or phone">Customer</span>;
+  if (!canEdit) return pill;
+  const pick = async (action: string) => {
+    setOpen(false);
+    if (await postCustomer(c.id, action)) onChanged();
+  };
+  const auto = c.customerTypeBy === "auto";
+  return (
+    <span className="relative">
+      <button onClick={() => setOpen((v) => !v)} className="inline-flex items-center gap-0.5" aria-expanded={open}>
+        {pill}
+        <ChevronDown className="h-3 w-3 text-card-muted" />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-6 z-20 w-[180px] animate-rise-in rounded-[10px] border border-line bg-panel p-1 text-[11.5px] text-ink shadow-lift">
+          <div className="lbl px-2 pb-0.5 pt-1 text-[9px]">Customer</div>
+          {([
+            ["auto", `Auto${auto && c.customerType ? ` · ${CUSTOMER_LABEL[c.customerType]}` : auto ? " · not known" : ""}`, auto],
+            ["new", "Mark as new", !auto && c.customerType === "new"],
+            ["repeat", "Mark as repeat", !auto && c.customerType === "repeat"],
+          ] as const).map(([a, label, sel]) => (
+            <button key={a} onClick={() => void pick(a)} className={cn("flex w-full items-center justify-between rounded-[7px] px-2 py-1 text-left hover:bg-panel2", sel && "bg-panel2 font-bold")}>
+              {label}
+              {sel && <Check className="h-3 w-3" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** Past bookings behind Repeat, or the name match behind Repeat? with Same person / Not them. */
+function CustomerPast({ detail, canEdit, onChanged }: { detail: Detail; canEdit: boolean; onChanged: () => void }) {
+  const c = detail.conversation;
+  const past = c.customerPast ?? [];
+  const [busy, setBusy] = useState(false);
+  if (!past.length) return null;
+  const last = past[past.length - 1];
+  if (c.customerType === "maybe") {
+    const act = async (a: string) => {
+      setBusy(true);
+      if (await postCustomer(c.id, a)) onChanged();
+      setBusy(false);
+    };
+    return (
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-[10px] border border-dashed border-[#1d7a4c] px-2.5 py-2 text-[11px]">
+        <span>
+          <b>{last.name}</b> booked {t(last.at, "MMM d, yyyy")} <InfoTip text="Same name as a past booking. Same person links that booking's email and phone to this chat." />
+        </span>
+        {canEdit && (
+          <span className="ml-auto flex gap-1.5">
+            <button disabled={busy} onClick={() => void act("confirm")} className="rounded-[8px] bg-[#1d7a4c] px-2 py-[3px] font-semibold text-white disabled:opacity-50">Same person</button>
+            <button disabled={busy} onClick={() => void act("dismiss")} className="rounded-[8px] border border-card-line px-2 py-[3px] font-semibold disabled:opacity-50">Not them</button>
+          </span>
+        )}
+      </div>
+    );
+  }
+  if (c.customerType !== "repeat") return null;
+  const paid = past.reduce((n, b) => n + b.paid, 0);
+  return (
+    <div className="mt-2.5 rounded-[10px] border border-card-line px-2.5 py-2">
+      <span className="lbl !text-card-muted">Past bookings <InfoTip text="Bookings by this customer before this inquiry. Paid is from the booking app." /></span>
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[11px]">
+        <dt className="text-card-muted">Bookings</dt><dd className="num text-right font-semibold">{past.length}</dd>
+        <dt className="text-card-muted">Last</dt><dd className="num truncate text-right font-semibold">{t(last.at, "MMM d, yyyy")}{last.pkg ? ` · ${last.pkg}` : ""}</dd>
+        <dt className="text-card-muted">Lifetime paid</dt><dd className="num text-right font-semibold">{formatPeso(paid)}</dd>
+      </dl>
+    </div>
+  );
+}
+
 export function LeadPanel({ detail, onChanged, onDeleted }: { detail: Detail; onChanged: () => void; onDeleted: () => void }) {
   const { data: session } = useSession();
   const canReply = session?.user.permissions.includes("inbox.reply") ?? false;
   const c = detail.conversation;
   const name = c.contact.name ?? (c.contact.username ? `@${c.contact.username}` : "Unknown customer");
-  const repeat = detail.bookings.some((b) => !detail.bookingLink?.booking || b.id !== detail.bookingLink.booking.id);
   const booked = c.leadStage === "booked";
   const intents = new Set(detail.lead.intents);
   const [stageOpen, setStageOpen] = useState(false);
@@ -368,7 +453,7 @@ export function LeadPanel({ detail, onChanged, onDeleted }: { detail: Detail; on
           <span className="lbl !text-card-muted">Lead</span>
           <span className="ml-auto" />
           <PriorityBadge priority={c.leadPriority} />
-          {repeat && <span className="pill bg-[#e4f3ea] text-[#1d7a4c]">Repeat</span>}
+          <CustomerMenu detail={detail} canEdit={canReply} onChanged={onChanged} />
           {booked && <span className="pill animate-drop-in bg-[#d9f2e4] text-[#1d7a4c]">Booked ✓</span>}
         </div>
         <div className="mt-2 flex items-center gap-2.5">
@@ -385,6 +470,8 @@ export function LeadPanel({ detail, onChanged, onDeleted }: { detail: Detail; on
             </div>
           </div>
         </div>
+
+        <CustomerPast detail={detail} canEdit={canReply} onChanged={onChanged} />
 
         <TagRow detail={detail} onChanged={onChanged} />
 

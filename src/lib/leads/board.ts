@@ -17,6 +17,8 @@ export interface BoardCard {
   stage: string;
   stageBy: string;
   priority: string | null;
+  customerType: string | null;
+  pastBookings: number;
   lastMessageAt: string;
   followUpAt: string | null;
   waiting: boolean;
@@ -42,7 +44,7 @@ export async function loadBoard(session: Session, includeSide: boolean, now = ne
           orderBy: [{ lastMessageAt: "desc" }],
           take: PER_COLUMN,
           select: {
-            id: true, platform: true, leadStage: true, leadStageBy: true, leadPriority: true, lastMessageAt: true, followUpAt: true, slaDueAt: true, leadFields: true, contactId: true,
+            id: true, platform: true, leadStage: true, leadStageBy: true, leadPriority: true, customerType: true, customerPast: true, lastMessageAt: true, followUpAt: true, slaDueAt: true, leadFields: true, contactId: true,
             contact: { select: { name: true, username: true, photoPath: true, profilePicUrl: true } },
           },
         }),
@@ -76,6 +78,8 @@ export async function loadBoard(session: Session, includeSide: boolean, now = ne
       stage: r.leadStage,
       stageBy: r.leadStageBy,
       priority: r.leadPriority,
+      customerType: r.customerType,
+      pastBookings: Array.isArray(r.customerPast) ? r.customerPast.length : 0,
       lastMessageAt: r.lastMessageAt.toISOString(),
       followUpAt: r.followUpAt?.toISOString() ?? null,
       waiting: !!r.slaDueAt,

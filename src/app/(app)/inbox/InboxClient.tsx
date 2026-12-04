@@ -9,7 +9,7 @@ import type { Detail, ListItem, Op, Platform, TagRef } from "./types";
 import { ConversationView } from "./ConversationView";
 import { LeadPanel } from "./LeadPanel";
 import { KpiBar, type DeskStats } from "./KpiBar";
-import { Avatar, PlatformBadge, PriorityBadge, SlaChip, StageChip, TagChip, useNow } from "./bits";
+import { Avatar, CustomerBadge, PlatformBadge, PriorityBadge, SlaChip, StageChip, TagChip, useNow } from "./bits";
 import { LEAD_STAGES, STAGE_LABEL, type LeadStage } from "@/lib/leads/stages";
 
 const STATUS_TABS = [
@@ -30,6 +30,7 @@ const OP_CHIPS: { op: Op; label: string; tone?: "danger" | "accent" }[] = [
   { op: "link", label: "Link sent" },
   { op: "customer", label: "Waiting on customer" },
   { op: "followup", label: "Follow-ups due" },
+  { op: "repeat", label: "Repeat" },
 ];
 
 /** How far through its reply target a waiting chat is (0-100), for the thin age bar. */
@@ -275,6 +276,7 @@ export function InboxClient() {
                       <span className={cn("truncate text-sm", c.unreadCount > 0 ? "font-extrabold" : "font-bold")}>{name}</span>
                       <PlatformBadge platform={c.platform} />
                       <PriorityBadge priority={c.leadPriority} />
+                      <CustomerBadge type={c.customerType} past={c.pastBookings} />
                       <span className="ml-auto shrink-0 font-mono text-[10.5px] text-card-muted">{shortTime(c.lastMessageAt, now)}</span>
                     </div>
                     <div className="ml-9 mt-0.5 truncate font-mono text-[10px] tracking-[0.03em] text-card-muted">
@@ -284,7 +286,6 @@ export function InboxClient() {
                     <div className={cn("ml-9 mt-1.5 truncate text-[11.5px]", c.unreadCount > 0 ? "font-medium text-card-ink" : "text-card-muted")}>{c.lastMessagePreview ?? ""}</div>
                     <div className="ml-9 mt-2 flex flex-wrap items-center gap-1.5">
                       <StageChip stage={c.leadStage} byStaff={c.leadStageBy === "staff"} />
-                      {c.hasBookings && c.leadStage !== "booked" && <span className="pill bg-[#d9f2e4] text-[#1d7a4c]" title="Has bookings with us">Past booking</span>}
                       {followDue && (
                         <span className="pill bg-[#fff1e4] text-[#a24b0b]" title="Follow-up due">
                           <BellRing className="mr-1 h-2.5 w-2.5" /> Follow up
