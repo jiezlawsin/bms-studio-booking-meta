@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.12.1] — 2026-12-04
+
+Meta App Review: `develop` is back on the v0.12.0 code so inbox-dev matches the round 1 screencast.
+The redesign and everything after it (v0.13.0 to v0.17.0) continue on `dev-v2`.
+
+- The nightly 90-day cleanup no longer deletes booked chats or chats tied to a booking (their
+  messages still go). Same rule as v0.16.0; needed because the dev DB holds chats imported up to
+  90 days back.
+- No migration. Works on the dev DB as it is (all migrations up to `20261210090000_weekly_digest`).
+
 ## [0.12.0] — 2026-12-03
 
 Phase 6 step 3: lead stages and Hot/Warm/Cold.

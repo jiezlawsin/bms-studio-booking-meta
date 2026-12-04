@@ -24,6 +24,8 @@ after v0.11.0 merged). All later work (v0.13.0 redesign to v0.17.0 weekly digest
   redesign comes back intact. If more fixes land on `develop` before then, merge `develop` into
   `dev-v2` normally first. Never merge without that `-s ours` step having been done for a restore
   commit, or the redesign is silently dropped.
+- Merge the restore PR and the later dev-v2 → develop PR with **Create a merge commit**, never squash
+  or rebase, or git loses the link between the branches.
 - Vercel only builds `dev-v2` as a preview (no crons; production stays `develop`).
 
 ## 1. What we're building
