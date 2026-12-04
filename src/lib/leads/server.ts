@@ -161,7 +161,9 @@ export async function leadAfterUntie(conversationId: string): Promise<void> {
   try {
     const remaining = await prisma.bookingAttribution.count({ where: { conversationId } });
     if (remaining) return;
-    const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { bookingRef: true } });
+    const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { bookingRef: true, bookedMark: true } });
+    // Marked booked by a label or staff: it stays booked (back on the "Booked, no booking" list).
+    if (c?.bookedMark) return;
     if (c) await applyLeadTrigger(conversationId, { kind: "booking_untied", hasBookingLink: !!c.bookingRef });
   } catch (e) {
     logError("lead untie update failed", e, { conversationId });
@@ -179,7 +181,37 @@ export async function setStageByStaff(
   const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: LEAD_SELECT });
   if (!c) return false;
   if (c.leadStage === stage && c.leadStageBy === "staff" && (stage !== "lost" || c.lostReason === lostReason)) return true;
-  await prisma.$transaction(async (tx) => writeStage(tx, c, stage, "staff", actor, now, lostReason));
+  await prisma.$transaction(async (tx) => {
+    await writeStage(tx, c, stage, "staff", actor, now, lostReason);
+    // Booked by hand = a booked mark (shows on "Booked, no booking" until a booking is tied).
+    if (stage === "booked") await tx.conversation.updateMany({ where: { id: c.id, bookedMark: null }, data: { bookedMark: "staff", bookedMarkAt: now, bookedMarkDismissed: false } });
+    else await tx.conversation.updateMany({ where: { id: c.id, bookedMark: { not: null } }, data: { bookedMark: null, bookedMarkAt: null } });
+  });
+  return true;
+}
+
+/**
+ * Marks a chat booked from a Page label that means booked (import). Skipped when staff already
+ * said "Not booked". The stage becomes Booked (kept like a staff pick) until staff change it.
+ */
+export async function markBookedFromLabel(conversationId: string, now = new Date()): Promise<boolean> {
+  const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { ...LEAD_SELECT, bookedMark: true, bookedMarkDismissed: true } });
+  if (!c || c.bookedMarkDismissed) return false;
+  await prisma.$transaction(async (tx) => {
+    if (c.leadStage !== "booked") await writeStage(tx, c, "booked", "staff", { userId: null, name: "Page label" }, now);
+    if (!c.bookedMark) await tx.conversation.update({ where: { id: c.id }, data: { bookedMark: "label", bookedMarkAt: now } });
+  });
+  return !c.bookedMark;
+}
+
+/** Staff: "Not booked". Clears the mark, so it leaves the list and booked counts, and won't come back on a re-import. */
+export async function unmarkBooked(conversationId: string, actor: { userId: string; name: string }, now = new Date()): Promise<boolean> {
+  const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: LEAD_SELECT });
+  if (!c) return false;
+  await prisma.$transaction(async (tx) => {
+    if (c.leadStage === "booked") await writeStage(tx, c, "engaged", "auto", actor, now);
+    await tx.conversation.update({ where: { id: c.id }, data: { bookedMark: null, bookedMarkAt: null, bookedMarkDismissed: true, leadMaxRank: Math.min(c.leadMaxRank, 3) } });
+  });
   return true;
 }
 

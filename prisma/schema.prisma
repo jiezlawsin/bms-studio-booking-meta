@@ -128,6 +128,15 @@ model Conversation {
   customerPast           Json?
   customerMaybeDismissed Boolean            @default(false)
   customerCheckedAt      DateTime?
+  // Marked booked without a booking tie yet (src/lib/attribution/booked-chats.ts): "label" = a
+  // Page label that means booked (Booked, Paid), "staff" = stage set to Booked by hand. With no
+  // booking tied, the chat is "booked, not linked": counted as booked, never given revenue.
+  // bookedMarkDismissed = staff said "Not booked", so a re-import doesn't mark it again.
+  // bookedMatchAt = last time the chat-side match finder looked for its booking.
+  bookedMark             String?
+  bookedMarkAt           DateTime?
+  bookedMarkDismissed    Boolean            @default(false)
+  bookedMatchAt          DateTime?
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
@@ -147,6 +156,7 @@ model Conversation {
   @@index([leadPriority, lastMessageAt(sort: Desc)])
   @@index([followUpAt])
   @@index([customerType])
+  @@index([bookedMark])
   @@map("conversations")
 }
 
@@ -255,11 +265,15 @@ model ConversationNote {
 /// Managed labels. `isSystem` tags (e.g. "Qualified", used by attribution reports) can't be
 /// renamed or deleted.
 model Tag {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  color     String   @default("stone")
-  isSystem  Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  name        String   @unique
+  color       String   @default("stone")
+  isSystem    Boolean  @default(false)
+  // The Page label (Business Suite) this tag was copied from, by the import.
+  metaLabelId String?  @unique
+  // A chat with this tag counts as booked (Booked, Paid): picked on the import panel.
+  meansBooked Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   conversations ConversationTag[]
 
@@ -561,6 +575,18 @@ model BookingMatchSuggestion {
   @@unique([bookingId, conversationId])
   @@index([score])
   @@map("booking_match_suggestions")
+}
+
+/// Staff said this booking didn't come from a chat (walk-in, website, referral...): off the
+/// "Bookings, no chat" list, and counted under that source.
+model BookingNoChat {
+  bookingId  String   @id
+  reason     String // walk_in | website | referral | other
+  byUserId   String
+  byUserName String?
+  createdAt  DateTime @default(now())
+
+  @@map("booking_no_chat")
 }
 
 /// Bookings the match finder already looked at (recent ones are looked at again hourly).

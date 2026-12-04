@@ -91,6 +91,8 @@ export interface Detail {
     lastStaffReplyAt: string | null;
     customerType: "new" | "repeat" | "maybe" | null;
     customerTypeBy: "auto" | "staff";
+    /** Marked booked by a Page label or staff (with no booking tied = "booked, not linked"). */
+    bookedMark: "label" | "staff" | null;
     /** Earlier bookings behind repeat/maybe (no email/phone). */
     customerPast: { id: string; at: string; name: string | null; pkg: string | null; paid: number }[] | null;
     contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; photoPath: string | null; customerEmail: string | null; customerPhone: string | null };

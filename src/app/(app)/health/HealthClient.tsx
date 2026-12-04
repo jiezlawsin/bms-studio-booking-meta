@@ -5,7 +5,8 @@ import { CheckCircle2, Download, Link2, RotateCcw, XCircle } from "lucide-react"
 import { CONNECT_ERRORS, CONNECT_SCOPES } from "@/lib/meta/connect";
 
 const missingScopes = (granted: string | null) => CONNECT_SCOPES.filter((s) => !(granted ?? "").split(",").includes(s));
-import { fullTime } from "@/lib/utils";
+import { cn, fullTime } from "@/lib/utils";
+import { InfoTip } from "@/components/InfoTip";
 
 interface Health {
   config: { appSecret: boolean; verifyToken: boolean; systemUserToken: boolean; pageId: string | null; igAccountId: string | null; graphVersion: string; realtime: boolean };
@@ -98,57 +99,119 @@ function PageConnection({ connect, connectedPage, diag }: { connect: string | nu
   );
 }
 
-/** Go-live import of recent Messenger threads, one page per request until done. */
+type LabelRow = { tagId: string; name: string; meansBooked: boolean; chats: number };
+type ImportTotals = { conversations: number; newConversations: number; messages: number; booked: number; linked: number; suggested: number; skipped: number };
+
+/**
+ * Import of older Messenger chats with their Page labels, one page of 25 threads per request until
+ * done. Labels that mean booked (Booked, Paid by default) mark the chat booked and run it through
+ * the match finder. Past 30 days only booked chats are kept.
+ */
 function ImportHistory() {
-  const [days, setDays] = useState(7);
+  const [days, setDays] = useState(90);
   const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState<{ conversations: number; newConversations: number; messages: number } | null>(null);
+  const [labels, setLabels] = useState<LabelRow[] | null>(null);
+  const [labelsError, setLabelsError] = useState<string | null>(null);
+  const [copyLabels, setCopyLabels] = useState(true);
+  const [progress, setProgress] = useState<ImportTotals | null>(null);
+
+  useEffect(() => {
+    fetch("/api/meta/labels", { cache: "no-store" })
+      .then(async (r) => {
+        const body = await r.json().catch(() => ({}));
+        if (r.ok) setLabels(body.labels ?? []);
+        else setLabelsError(body.error ?? "Couldn't read labels");
+      })
+      .catch(() => setLabelsError("Couldn't read labels"));
+  }, []);
+
+  async function toggle(l: LabelRow) {
+    setLabels((ls) => ls?.map((x) => (x.tagId === l.tagId ? { ...x, meansBooked: !l.meansBooked } : x)) ?? null);
+    const res = await fetch("/api/meta/labels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tagId: l.tagId, meansBooked: !l.meansBooked }) });
+    if (!res.ok) {
+      toast.error("Couldn't save");
+      setLabels((ls) => ls?.map((x) => (x.tagId === l.tagId ? { ...x, meansBooked: l.meansBooked } : x)) ?? null);
+    }
+  }
 
   async function run() {
-    if (!window.confirm(`Import Messenger chats active in the last ${days} days? Existing messages are skipped, and imported history doesn't count toward reply times.`)) return;
+    const useLabels = !!labels && !labelsError;
+    if (!window.confirm(`Import Messenger chats active in the last ${days} days${days > 30 ? " (older than 30 days: only chats with a booked label)" : ""}? Existing messages are skipped, and imported history doesn't count toward reply times. Keep this tab open.`)) return;
     setRunning(true);
-    const total = { conversations: 0, newConversations: 0, messages: 0 };
-    setProgress(total);
+    const total: ImportTotals = { conversations: 0, newConversations: 0, messages: 0, booked: 0, linked: 0, suggested: 0, skipped: 0 };
+    setProgress({ ...total });
     let after: string | undefined;
     try {
-      for (let i = 0; i < 40; i++) {
-        const res = await fetch("/api/meta/backfill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days, after }) });
+      for (let i = 0; i < 600; i++) {
+        const res = await fetch("/api/meta/backfill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days, after, labels: useLabels, copyLabels }) });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error ?? "Import failed");
-        total.conversations += body.conversations;
-        total.newConversations += body.newConversations;
-        total.messages += body.messages;
+        for (const k of Object.keys(total) as (keyof ImportTotals)[]) total[k] += body[k] ?? 0;
         setProgress({ ...total });
         if (!body.next) break;
         after = body.next;
       }
-      toast.success(`Imported ${total.messages} messages from ${total.conversations} chats`);
+      toast.success(`Imported ${total.conversations} chats: ${total.booked} booked, ${total.linked} linked to a booking`);
+      window.dispatchEvent(new Event("matches-changed"));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import failed");
     }
     setRunning(false);
   }
 
+  const noBooking = progress ? Math.max(0, progress.booked - progress.linked - progress.suggested) : 0;
   return (
     <section className="rounded-xl border border-line bg-panel p-4">
-      <h2 className="mb-1 lbl text-ink">Import recent chats</h2>
-      <p className="mb-3 text-sm text-muted">
-        Run once at go-live so the inbox doesn&apos;t start empty. Pulls the latest 50 messages of each Messenger chat active in the period. Safe to run again: messages already here are skipped. Imported history is left out of reply times.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={running} className="rounded-md border border-line bg-panel px-2 py-1.5 text-sm">
-          <option value={7}>Last 7 days</option>
-          <option value={14}>Last 14 days</option>
-          <option value={30}>Last 30 days</option>
-        </select>
-        <button onClick={run} disabled={running} className="inline-flex items-center gap-1 rounded-md bg-ink px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
-          <Download className="h-4 w-4" />
-          {running ? "Importing…" : "Import"}
-        </button>
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="lbl text-ink">Import older chats</h2>
+        <InfoTip className="text-muted" text="Pulls the latest 50 messages of each Messenger chat, with its Business Suite labels. Safe to run again: chats and messages already here are skipped. Imported history never counts toward reply times." />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <div className="lbl">How far back</div>
+          <div className="mb-3 mt-1.5 flex flex-wrap gap-1.5">
+            {[7, 30, 60, 90].map((d) => (
+              <button key={d} disabled={running} onClick={() => setDays(d)} className={cn("rounded-[9px] border px-2.5 py-1 text-[11px] font-semibold", days === d ? "border-ink bg-ink text-bg" : "border-line")}>
+                {d} days
+              </button>
+            ))}
+          </div>
+          <div className="lbl flex items-center gap-1.5">
+            Labels that mean booked <InfoTip text="Your Page's labels from Business Suite. Chats with a ticked label count as booked and go through the match finder. Converted stage and order status can't be read by apps: add a Booked label to those chats in Business Suite first." />
+          </div>
+          <div className="mb-3 mt-1.5 max-h-48 space-y-1 overflow-y-auto">
+            {labelsError && <p className="text-[11px] text-danger">{labelsError}</p>}
+            {!labels && !labelsError && <p className="text-[11px] text-muted">Loading labels…</p>}
+            {labels?.length === 0 && <p className="text-[11px] text-muted">No labels on the Page.</p>}
+            {labels?.map((l) => (
+              <label key={l.tagId} className="flex cursor-pointer items-center gap-2 text-[11.5px]">
+                <input type="checkbox" checked={l.meansBooked} disabled={running} onChange={() => void toggle(l)} className="accent-[rgb(var(--c-accent))]" />
+                {l.name}
+                {l.chats > 0 && <span className="font-mono text-[10px] text-muted">{l.chats} chats</span>}
+              </label>
+            ))}
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-[11.5px]">
+            <input type="checkbox" checked={copyLabels} disabled={running} onChange={(e) => setCopyLabels(e.target.checked)} className="accent-[rgb(var(--c-accent))]" />
+            Copy other labels as tags
+          </label>
+          <button onClick={run} disabled={running} className="btn btn-primary mt-3">
+            <Download className="h-3.5 w-3.5" />
+            {running ? "Importing…" : "Import"}
+          </button>
+        </div>
         {progress && (
-          <span className="text-sm text-muted">
-            {progress.conversations} chats ({progress.newConversations} new), {progress.messages} messages
-          </span>
+          <div className="ticket p-3">
+            <div className="lbl !text-card-muted">{running ? "Running · keep this tab open" : "Done"}</div>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[11.5px]">
+              <dt className="text-card-muted">Chats imported</dt><dd className="num text-right font-bold">{progress.conversations.toLocaleString()}</dd>
+              <dt className="text-card-muted">Marked booked</dt><dd className="num text-right font-bold">{progress.booked.toLocaleString()}</dd>
+              <dt className="text-card-muted">Linked automatically</dt><dd className="num text-right font-bold text-ok">{progress.linked.toLocaleString()}</dd>
+              <dt className="text-card-muted">Suggestions to confirm</dt><dd className="num text-right font-bold">{progress.suggested.toLocaleString()}</dd>
+              <dt className="text-card-muted">No booking found</dt><dd className="num text-right font-bold text-accent">{noBooking.toLocaleString()}</dd>
+              <dt className="text-card-muted">Older, not booked (skipped)</dt><dd className="num text-right font-bold">{progress.skipped.toLocaleString()}</dd>
+            </dl>
+          </div>
         )}
       </div>
     </section>

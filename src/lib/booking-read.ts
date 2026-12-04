@@ -367,3 +367,93 @@ export async function bookingCustomerTypes(ids: string[]): Promise<Map<string, "
     FROM mine m`;
   return new Map(rows.map((r) => [r.id, r.repeat ? "repeat" : "new"]));
 }
+
+export interface QueueBooking {
+  id: string;
+  referenceCode: string;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  packageName: string;
+  sessionDate: Date;
+  createdAt: Date;
+  status: string;
+  amountPaid: string;
+}
+
+const QUEUE_COLS = Prisma.sql`b.id, b."referenceCode", b."clientName", b."clientEmail", b."clientPhone", b."packageName", b."sessionDate", b."createdAt", b.status::text AS status, b."amountPaid"::text AS "amountPaid"`;
+
+/**
+ * Bookings that could belong to a booked chat: made in [from, to], not rejected/expired, not
+ * tied to any chat yet, and sharing an email, phone, reference or name word with the chat.
+ * One filtered scan of the bookings view per booked chat (at most 50 rows back).
+ */
+export async function bookingsForBookedChat(
+  from: Date,
+  to: Date,
+  clues: { emails: string[]; phones: string[]; refWords: string[]; nameWords: string[] },
+  linked: { email: string | null; phone: string | null },
+): Promise<QueueBooking[]> {
+  const emails = Array.from(new Set([...clues.emails, normalizeEmail(linked.email)].filter((e): e is string => !!e)));
+  const phones = Array.from(new Set([...clues.phones, phoneKey(linked.phone)].filter((p): p is string => !!p)));
+  if (!emails.length && !phones.length && !clues.refWords.length && !clues.nameWords.length) return [];
+  return prisma.$queryRaw<QueueBooking[]>`
+    SELECT ${QUEUE_COLS}
+    FROM meta.booking_bookings b
+    LEFT JOIN meta.booking_attributions a ON a."bookingId" = b.id
+    WHERE b."isArchived" = false AND a.id IS NULL AND b.status::text NOT IN ('rejected', 'expired')
+      AND b."createdAt" >= ${from} AND b."createdAt" <= ${to}
+      AND (lower(b."clientEmail") = ANY(${emails}::text[])
+        OR right(regexp_replace(b."clientPhone", '\\D', '', 'g'), 10) = ANY(${phones}::text[])
+        OR lower(b."referenceCode") = ANY(${clues.refWords}::text[])
+        OR EXISTS (SELECT 1 FROM unnest(${clues.nameWords}::text[]) t WHERE position(t in lower(b."clientName")) > 0))
+    ORDER BY b."createdAt" ASC
+    LIMIT 50`;
+}
+
+/** Booking search on the Booking matches page (name, email, reference or phone), untied first. */
+export async function searchBookings(raw: string): Promise<Array<QueueBooking & { tied: boolean }>> {
+  const terms = searchTerms(raw);
+  if (!terms) return [];
+  const like = `%${terms.text.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const phoneMatch = terms.phone ? Prisma.sql`OR right(regexp_replace(b."clientPhone", '\\D', '', 'g'), 10) = ${terms.phone}` : Prisma.empty;
+  return prisma.$queryRaw<Array<QueueBooking & { tied: boolean }>>`
+    SELECT ${QUEUE_COLS}, (a.id IS NOT NULL) AS tied
+    FROM meta.booking_bookings b
+    LEFT JOIN meta.booking_attributions a ON a."bookingId" = b.id
+    WHERE b."isArchived" = false
+      AND (lower(b."clientName") LIKE ${like} OR lower(b."clientEmail") LIKE ${like} OR lower(b."referenceCode") LIKE ${like} ${phoneMatch})
+    ORDER BY (a.id IS NOT NULL), b."createdAt" DESC
+    LIMIT 10`;
+}
+
+/**
+ * "Bookings, no chat": counted bookings (confirmed, completed, no-show) made since `since` with
+ * no chat tied and not marked as not from a chat. Newest first, plus the total count.
+ */
+export async function bookingsWithoutChat(since: Date, limit = 150): Promise<{ rows: QueueBooking[]; total: number }> {
+  const where = Prisma.sql`
+    FROM meta.booking_bookings b
+    LEFT JOIN meta.booking_attributions a ON a."bookingId" = b.id
+    LEFT JOIN meta.booking_no_chat n ON n."bookingId" = b.id
+    WHERE b."isArchived" = false AND a.id IS NULL AND n."bookingId" IS NULL
+      AND b.status::text = ANY(${COUNTED_BOOKING_STATUSES}::text[]) AND b."createdAt" >= ${since}`;
+  const [rows, count] = await Promise.all([
+    limit > 0 ? prisma.$queryRaw<QueueBooking[]>`SELECT ${QUEUE_COLS} ${where} ORDER BY b."createdAt" DESC LIMIT ${limit}` : Promise.resolve([] as QueueBooking[]),
+    prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n ${where}`,
+  ]);
+  return { rows, total: Number(count[0]?.n ?? 0) };
+}
+
+/** Counted bookings made in [from, to) and how many have a chat tied / are marked not from a chat. */
+export async function bookingChatCoverage(from: Date, to: Date): Promise<{ bookings: number; tied: number; noChat: number }> {
+  const rows = await prisma.$queryRaw<{ bookings: bigint; tied: bigint; nochat: bigint }[]>`
+    SELECT count(*) AS bookings, count(a.id) AS tied, count(n."bookingId") FILTER (WHERE a.id IS NULL) AS nochat
+    FROM meta.booking_bookings b
+    LEFT JOIN meta.booking_attributions a ON a."bookingId" = b.id
+    LEFT JOIN meta.booking_no_chat n ON n."bookingId" = b.id
+    WHERE b."isArchived" = false AND b.status::text = ANY(${COUNTED_BOOKING_STATUSES}::text[])
+      AND b."createdAt" >= ${from} AND b."createdAt" < ${to}`;
+  const r = rows[0];
+  return { bookings: Number(r?.bookings ?? 0), tied: Number(r?.tied ?? 0), noChat: Number(r?.nochat ?? 0) };
+}

@@ -26,6 +26,7 @@ async function putLead(id: string, body: unknown): Promise<boolean> {
 
 export { InfoTip } from "@/components/InfoTip";
 import { InfoTip } from "@/components/InfoTip";
+import { Finder, type BookingHit } from "../matches/MatchQueues";
 
 const TAG = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-[5px] font-mono text-[9.5px] font-semibold uppercase leading-none tracking-[0.1em]";
 
@@ -426,6 +427,66 @@ function CustomerPast({ detail, canEdit, onChanged }: { detail: Detail; canEdit:
   );
 }
 
+/** Booked (label or staff) with no booking tied: counts as booked, no revenue, until linked. */
+function BookedNotLinked({ detail, onChanged }: { detail: Detail; onChanged: () => void }) {
+  const { data: session } = useSession();
+  const [finding, setFinding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const perms = session?.user.permissions ?? [];
+  if (detail.conversation.leadStage !== "booked" || detail.attribution.attributions.length > 0 || !perms.includes("inbox.reply")) return null;
+  const id = detail.conversation.id;
+  async function send(url: string, body: unknown, ok: string) {
+    setBusy(true);
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return toast.error(json.error ?? "Couldn't update");
+    toast.success(ok);
+    setFinding(false);
+    window.dispatchEvent(new Event("matches-changed"));
+    onChanged();
+  }
+  return (
+    <div className="mt-2.5 animate-rise-in rounded-[10px] border border-dashed border-accent p-2.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <b>No booking linked</b>
+        <InfoTip text="Marked booked (Page label or stage) but not tied to a booking yet. Counts as booked, with no revenue, until linked." />
+        <span className="ml-auto flex gap-1.5">
+          {perms.includes("inbox.view_all") && (
+            <button disabled={busy} onClick={() => setFinding((v) => !v)} className="rounded-lg bg-ok px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-50">
+              Link booking
+            </button>
+          )}
+          <button disabled={busy} onClick={() => void send(`/api/matches/booked-chat/${id}`, { action: "not_booked" }, "Marked not booked")} className="rounded-lg border border-card-line px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50">
+            Not booked
+          </button>
+        </span>
+      </div>
+      {finding && (
+        <div className="mt-2">
+          <Finder<BookingHit>
+            kind="bookings"
+            placeholder="Search bookings: name, ref, phone…"
+            render={(h) => (
+              <span className="min-w-0">
+                <b>{h.clientName}</b> · {h.referenceCode}
+                <span className="block font-mono text-[10px] text-card-muted">
+                  {h.packageName} · session {t(h.sessionDate, "MMM d")}
+                  {h.tied ? " · linked to another chat" : ""}
+                </span>
+              </span>
+            )}
+            onPick={(h) => {
+              if (h.tied && !window.confirm("That booking is linked to another chat. Move it to this one?")) return;
+              void send("/api/matches/link", { conversationId: id, bookingId: h.id }, "Booking linked");
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LeadPanel({ detail, onChanged, onDeleted }: { detail: Detail; onChanged: () => void; onDeleted: () => void }) {
   const { data: session } = useSession();
   const canReply = session?.user.permissions.includes("inbox.reply") ?? false;
@@ -472,6 +533,8 @@ export function LeadPanel({ detail, onChanged, onDeleted }: { detail: Detail; on
         </div>
 
         <CustomerPast detail={detail} canEdit={canReply} onChanged={onChanged} />
+
+        <BookedNotLinked detail={detail} onChanged={onChanged} />
 
         <TagRow detail={detail} onChanged={onChanged} />
 
