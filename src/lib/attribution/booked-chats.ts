@@ -194,6 +194,13 @@ export async function bookedNotLinkedBetween(from: Date, to: Date): Promise<{ la
   return { label: n("label"), staff: rows.reduce((s, r) => s + Number(r.n), 0) - n("label") };
 }
 
+/** Booked chats with no booking, marked in [from, to): when, and the chat's customer type (weekly digest). */
+export async function bookedNotLinkedRows(from: Date, to: Date): Promise<Array<{ at: Date; customerType: string | null }>> {
+  return prisma.$queryRaw<Array<{ at: Date; customerType: string | null }>>`
+    SELECT coalesce(c."bookedMarkAt", c."leadStageAt") AS at, c."customerType" FROM meta.conversations c
+    WHERE ${NO_TIE} AND coalesce(c."bookedMarkAt", c."leadStageAt") >= ${from} AND coalesce(c."bookedMarkAt", c."leadStageAt") < ${to}`;
+}
+
 export interface BookedFromChats {
   linked: number;
   /** net paid (received minus refunds) of linked bookings, from the booking app */

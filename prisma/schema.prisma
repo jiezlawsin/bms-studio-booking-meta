@@ -598,3 +598,14 @@ model BookingMatchScan {
   @@index([bookingCreatedAt])
   @@map("booking_match_scans")
 }
+
+/// Weekly digest (src/lib/weekly): one saved week (Monday, Manila) of numbers for the Weekly page.
+/// Ids and counts only, no customer data. Re-saved by the Monday cron for 5 weeks, then final, so
+/// weeks stay after chats are deleted at 90 days. ~2 KB a row, ~0.1 MB a year.
+model WeeklyDigest {
+  week       DateTime @id @db.Date
+  stats      Json
+  computedAt DateTime @default(now())
+
+  @@map("weekly_digests")
+}

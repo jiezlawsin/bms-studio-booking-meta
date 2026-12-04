@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.17.0] — 2026-12-04
+
+Weekly insights digest (design approved by jiez, 4 Dec 2026; page only, no email).
+
+- **Weekly page** (`/weekly`, sidebar "Weekly" with a NEW badge until the latest week is opened): one week, Monday to Sunday Manila time, ‹ › to step through weeks, compare with last week or the 4-week average.
+- **Takeaways**: up to 5, picked by fixed rules (`src/lib/weekly/takeaways.ts`, unit tested, no AI cost): best ad by cost per booking, the ad with leads but no booking, an ad whose cost per lead jumped 30%+, Facebook vs Instagram cost per lead and booking rate, first replies slowing (with the slowest 4-hour block), on time under 80%, booked chats with no booking linked, bookings up or down 20%+, repeat vs new booking rate. Each has a short action and links to the page to act on. No money in takeaways without the spend permission.
+- **Numbers**: chats, ad chats, first reply, on time, booked (linked + not linked), revenue (linked only), cost per booking, ROAS; leads & replies by day; reply times by staff; bookings linked vs not, new vs repeat, repeat vs new chats that booked, bookings with no chat; Facebook vs Instagram (booked and revenue ≈); best and needs-a-look ads.
+- **Saved weeks**: new table `weekly_digests` (numbers and ids only, ~2 KB a week). New `meta-weekly` cron, Mondays 8:05 AM Manila, re-saves the last 5 weeks; older weeks stay as saved, so they outlive 90-day chat retention.
+- Migration `20261210090000_weekly_digest` (run as meta_app from Terminal).
+
 ## [0.16.1] — 2026-12-04
 
 - **Fix:** the lead panel's stage dropdown (and lost-reason dropdown) showed as a black box with unreadable text in dark mode. They sit on the cream card, so they now use the card colours in both themes, and cards render native controls in light colours.

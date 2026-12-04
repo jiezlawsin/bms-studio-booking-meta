@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Activity, BarChart3, Columns3, Inbox, Link2, LogOut, Megaphone, Settings, Timer } from "lucide-react";
+import { Activity, BarChart3, CalendarDays, Columns3, Inbox, Link2, LogOut, Megaphone, Settings, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeSwitch } from "./ThemeSwitch";
+import { lastCompleteWeek } from "@/lib/weekly/week";
 
 /**
  * The dark rail (dark in both themes). Six modules, the inbox first: Inbox, Reply times, Leads,
- * Ads (Meta), Booking matches, Analytics; admin pages below.
+ * Ads (Meta), Booking matches, Analytics, Weekly; admin pages below.
  */
 export function AppNav({ name, canManage, canMarketing, canMatch }: { name: string; canManage: boolean; canMarketing: boolean; canMatch: boolean }) {
   const path = usePathname();
@@ -30,6 +31,21 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
       window.removeEventListener("matches-changed", load);
     };
   }, [canMatch, path]);
+  // Weekly: "NEW" until this browser has opened the latest complete week (localStorage, no DB).
+  const [weeklyNew, setWeeklyNew] = useState(false);
+  useEffect(() => {
+    if (!canMarketing) return;
+    const check = () => {
+      try {
+        setWeeklyNew(localStorage.getItem("weekly-seen") !== lastCompleteWeek());
+      } catch {
+        setWeeklyNew(false);
+      }
+    };
+    check();
+    window.addEventListener("weekly-seen", check);
+    return () => window.removeEventListener("weekly-seen", check);
+  }, [canMarketing]);
   const main = [
     { href: "/inbox", label: "Inbox", icon: Inbox, show: true },
     { href: "/sla", label: "Reply times", icon: Timer, show: canManage },
@@ -37,6 +53,7 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
     { href: "/marketing", label: "Ads (Meta)", icon: Megaphone, show: canMarketing },
     { href: "/matches", label: "Booking matches", icon: Link2, show: canMatch },
     { href: "/analytics", label: "Analytics", icon: BarChart3, show: canMarketing },
+    { href: "/weekly", label: "Weekly", icon: CalendarDays, show: canMarketing },
   ].filter((i) => i.show);
   const admin = [
     { href: "/settings", label: "Settings", icon: Settings, show: canManage },
@@ -47,6 +64,7 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
   const item = ({ href, label, icon: Icon }: (typeof main)[number]) => {
     const on = path.startsWith(href);
     const badge = href === "/matches" && toMatch > 0 ? toMatch : 0;
+    const isNew = href === "/weekly" && weeklyNew;
     return (
       <Link
         key={href}
@@ -59,12 +77,17 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
       >
         <span className="relative shrink-0">
           <Icon className="h-4 w-4" />
-          {badge > 0 && <span className="absolute -right-1.5 -top-1.5 h-2 w-2 rounded-full bg-[#f08a3a] md:hidden" />}
+          {(badge > 0 || isNew) && <span className="absolute -right-1.5 -top-1.5 h-2 w-2 rounded-full bg-[#f08a3a] md:hidden" />}
         </span>
         <span className="hidden md:inline">{label}</span>
         {badge > 0 && (
           <span className="ml-auto hidden rounded-full bg-[#f08a3a] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-[#1b0f06] md:inline" title="Booked chats with no booking + bookings with no chat">
             {badge > 999 ? "999+" : badge}
+          </span>
+        )}
+        {isNew && (
+          <span className="ml-auto hidden rounded-full bg-[#f08a3a] px-1.5 py-0.5 font-mono text-[9px] font-bold leading-none text-[#1b0f06] md:inline" title="A new week is ready">
+            NEW
           </span>
         )}
       </Link>
