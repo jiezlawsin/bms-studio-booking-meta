@@ -8,6 +8,26 @@ Last updated: **4 Dec 2026**, at v0.16.0.
 - One-time DB setup: [database-setup.sql](database-setup.sql)
 - Repo rules for Claude: [../CLAUDE.md](../CLAUDE.md)
 
+## 0. Branches during Meta App Review (read first)
+
+On 4 Dec 2026 jiez put `develop` back to **v0.12.0** (the last version before the UI redesign) so
+inbox-dev matches the screencast sent with App Review round 1 (submitted 3 Dec 2026 evening, right
+after v0.11.0 merged). All later work (v0.13.0 redesign to v0.17.0 weekly digest) lives on
+**`dev-v2`**, branched from develop at `382c800`.
+
+- The dev database was **not** rolled back. It keeps every migration up to
+  `20261210090000_weekly_digest`. v0.12.0 was tested against that schema (all new columns are
+  nullable or defaulted, new tables have no foreign keys): login, every page, webhooks and crons work.
+- New feature work: branch off `dev-v2`, PR into `dev-v2`. Only App Review-safe fixes go to `develop`.
+- `dev-v2` already contains the restore commit in its history (merged with `-s ours`, so its files
+  were not changed). After App Review passes, merge `dev-v2` into `develop` with a normal PR and the
+  redesign comes back intact. If more fixes land on `develop` before then, merge `develop` into
+  `dev-v2` normally first. Never merge without that `-s ours` step having been done for a restore
+  commit, or the redesign is silently dropped.
+- Merge the restore PR and the later dev-v2 → develop PR with **Create a merge commit**, never squash
+  or rebase, or git loses the link between the branches.
+- Vercel only builds `dev-v2` as a preview (no crons; production stays `develop`).
+
 ## 1. What we're building
 
 This is the Meta integration for **ANINAG STUDIO**'s internal booking system (`studio-booking`, which is
