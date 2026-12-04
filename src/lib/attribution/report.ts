@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { bookingIdsCreatedBetween, paymentsForBookings } from "@/lib/booking-read";
 import { netPaid } from "./rules";
 import { buildFunnel, type FunnelRow } from "./funnel";
+import { pick, splitByAd, type Shares } from "@/lib/meta/platform-split";
+import type { PlatformGroup } from "@/lib/meta/ads-map";
 
 const QUALIFIED_TAG = "Qualified";
 
@@ -11,6 +13,8 @@ export interface FunnelReport {
   attributed: number;
   verified: number;
   matched: number;
+  /** Ad chats, bookings and paid revenue split across placements (estimates, see platform-split.ts). */
+  byPlatform: { chats: Shares & { unsplit: number }; bookings: Shares & { unsplit: number }; paid: Shares & { unsplit: number } };
 }
 
 /**
@@ -19,7 +23,13 @@ export interface FunnelReport {
  * payments minus refunds from the booking app (the financial source of truth); spend is Meta's.
  * A handful of small queries; runs only when the Ads page is opened.
  */
-export async function loadFunnel(from: Date, to: Date, spendByCampaign: Map<string, number>, campaignNames: Map<string, string>): Promise<FunnelReport> {
+export async function loadFunnel(
+  from: Date,
+  to: Date,
+  spendByCampaign: Map<string, number>,
+  campaignNames: Map<string, string>,
+  split: { shares: Map<string, Shares>; platform: PlatformGroup | "all" } = { shares: new Map(), platform: "all" },
+): Promise<FunnelReport> {
   const [referrals, bookingIds, ads] = await Promise.all([
     prisma.metaReferral.findMany({ where: { receivedAt: { gte: from, lt: to }, adId: { not: null } }, select: { adId: true, contactId: true } }),
     bookingIdsCreatedBetween(from, to),
@@ -28,14 +38,18 @@ export async function loadFunnel(from: Date, to: Date, spendByCampaign: Map<stri
   const campaignOfAd = new Map(ads.map((a) => [a.id, a.campaignId ?? "unknown"]));
   const camp = (adId: string | null) => (adId ? campaignOfAd.get(adId) ?? "unknown" : "manual");
 
-  // Distinct customers per campaign (one customer clicking twice is one chat).
-  const contactsByCampaign = new Map<string, Set<string>>();
+  // Distinct customers per campaign (one customer clicking twice is one chat), with the ad they
+  // first came from in that campaign (for the placement split).
+  const contactsByCampaign = new Map<string, Map<string, string | null>>();
   for (const r of referrals) {
     const c = camp(r.adId);
-    if (!contactsByCampaign.has(c)) contactsByCampaign.set(c, new Set());
-    contactsByCampaign.get(c)!.add(r.contactId);
+    if (!contactsByCampaign.has(c)) contactsByCampaign.set(c, new Map());
+    const m = contactsByCampaign.get(c)!;
+    if (!m.has(r.contactId)) m.set(r.contactId, r.adId);
   }
+  const w = (adId: string | null) => pick(1, adId ? split.shares.get(adId) : undefined, split.platform);
   const allContacts = Array.from(new Set(referrals.map((r) => r.contactId)));
+  const chatItems = Array.from(contactsByCampaign.values()).flatMap((m) => Array.from(m.values()).map((adId) => ({ adId })));
   const qualifiedContacts = allContacts.length
     ? new Set(
         (
@@ -58,16 +72,24 @@ export async function loadFunnel(from: Date, to: Date, spendByCampaign: Map<stri
   for (const a of attributions) {
     const c = camp(a.lastTouchAdId);
     const cur = bookings.get(c) ?? { count: 0, paid: 0 };
-    bookings.set(c, { count: cur.count + 1, paid: cur.paid + (paidByBooking.get(a.bookingId) ?? 0) });
+    const k = w(a.lastTouchAdId);
+    bookings.set(c, { count: cur.count + k, paid: cur.paid + k * (paidByBooking.get(a.bookingId) ?? 0) });
   }
 
-  const chats = new Map(Array.from(contactsByCampaign.entries()).map(([k, v]) => [k, v.size]));
-  const qualified = new Map(Array.from(contactsByCampaign.entries()).map(([k, v]) => [k, Array.from(v).filter((id) => qualifiedContacts.has(id)).length]));
+  const sumW = (entries: Array<[string, string | null]>) => entries.reduce((n, [, adId]) => n + w(adId), 0);
+  const chats = new Map(Array.from(contactsByCampaign.entries()).map(([k, v]) => [k, sumW(Array.from(v.entries()))]));
+  const qualified = new Map(Array.from(contactsByCampaign.entries()).map(([k, v]) => [k, sumW(Array.from(v.entries()).filter(([id]) => qualifiedContacts.has(id)))]));
+  const adAttributions = attributions.map((a) => ({ adId: a.lastTouchAdId, paid: paidByBooking.get(a.bookingId) ?? 0 }));
   return {
     rows: buildFunnel({ chats, qualified, bookings, spend: spendByCampaign, names: campaignNames }),
     bookingsInPeriod: bookingIds.length,
     attributed: attributions.length,
     verified: attributions.filter((a) => a.confidence === "verified").length,
     matched: attributions.filter((a) => a.confidence === "matched").length,
+    byPlatform: {
+      chats: splitByAd(chatItems, split.shares, () => 1),
+      bookings: splitByAd(adAttributions, split.shares, () => 1),
+      paid: splitByAd(adAttributions, split.shares, (a) => a.paid),
+    },
   };
 }

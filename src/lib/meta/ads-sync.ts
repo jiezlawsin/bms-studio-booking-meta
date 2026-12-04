@@ -4,7 +4,20 @@ import { errorText, logError } from "@/lib/logger";
 import { metaConfig } from "./config";
 import { graphRequest } from "./graph-client";
 import { adImagePath, copyImage } from "@/lib/media-store";
-import { MAX_HISTORY_MONTHS, monthWindow, parseInsightRow, parseMonthlyRow, syncWindow, type GraphInsightRow, type InsightRow, type MonthlySpendRow } from "./ads-map";
+import {
+  MAX_HISTORY_MONTHS,
+  monthWindow,
+  parseInsightRow,
+  parseMonthlyPlatformRow,
+  parseMonthlyRow,
+  parsePlatformRow,
+  syncWindow,
+  type GraphInsightRow,
+  type InsightRow,
+  type MonthlyPlatformRow,
+  type MonthlySpendRow,
+  type PlatformInsightRow,
+} from "./ads-map";
 
 /** Stop before Meta throttles us (X-Business-Use-Case-Usage / X-Ad-Account-Usage). */
 const USAGE_LIMIT = 75;
@@ -89,6 +102,20 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
       .map(parseInsightRow)
       .filter((r): r is InsightRow => !!r);
 
+    // Same window split by placement (Facebook / Instagram / ...): 1 more paged call.
+    const platformRows = (
+      await getAll<GraphInsightRow & { publisher_platform?: string }>(ctx, `${act}/insights`, {
+        level: "ad",
+        time_increment: 1,
+        time_range: JSON.stringify({ since, until }),
+        breakdowns: "publisher_platform",
+        fields: "ad_id,adset_id,campaign_id,spend,impressions,clicks,inline_link_clicks,actions",
+        limit: 500,
+      })
+    )
+      .map(parsePlatformRow)
+      .filter((r): r is PlatformInsightRow => !!r);
+
     // Monthly account totals for the ads-vs-bookings history: the current and previous month on
     // daily runs (1 call), all 37 months on weekly runs and every manual Sync (1-2 calls).
     const mw = monthWindow(new Date(), days >= 28 || job === "ads_manual" ? MAX_HISTORY_MONTHS : 2);
@@ -103,6 +130,18 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
     )
       .map(parseMonthlyRow)
       .filter((r): r is MonthlySpendRow => !!r);
+    const monthlyPlatform = (
+      await getAll<GraphInsightRow & { publisher_platform?: string }>(ctx, `${act}/insights`, {
+        level: "account",
+        time_increment: "monthly",
+        time_range: JSON.stringify(mw),
+        breakdowns: "publisher_platform",
+        fields: "spend,impressions,clicks,inline_link_clicks,actions",
+        limit: 200,
+      })
+    )
+      .map(parseMonthlyPlatformRow)
+      .filter((r): r is MonthlyPlatformRow => !!r);
 
     const now = new Date();
     await prisma.$transaction(
@@ -139,6 +178,20 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
             skipDuplicates: true,
           });
         }
+        await tx.metaAdInsightPlatformDaily.deleteMany({ where: { date: { gte: new Date(`${since}T00:00:00Z`), lte: new Date(`${until}T00:00:00Z`) } } });
+        if (platformRows.length) {
+          await tx.metaAdInsightPlatformDaily.createMany({
+            data: platformRows.map((r) => ({ ...r, date: new Date(`${r.date}T00:00:00Z`), spend: new Prisma.Decimal(r.spend), syncedAt: now })),
+            skipDuplicates: true,
+          });
+        }
+        await tx.metaAdSpendMonthlyPlatform.deleteMany({ where: { month: { gte: new Date(`${mw.since}T00:00:00Z`) } } });
+        if (monthlyPlatform.length) {
+          await tx.metaAdSpendMonthlyPlatform.createMany({
+            data: monthlyPlatform.map((m) => ({ ...m, month: new Date(`${m.month}T00:00:00Z`), spend: new Prisma.Decimal(m.spend), syncedAt: now })),
+            skipDuplicates: true,
+          });
+        }
         await tx.metaAdSpendMonthly.deleteMany({ where: { month: { gte: new Date(`${mw.since}T00:00:00Z`) } } });
         if (monthly.length) {
           await tx.metaAdSpendMonthly.createMany({
@@ -151,7 +204,7 @@ export async function syncAds(days: number, job: "ads_daily" | "ads_manual" = "a
     );
     await saveAdImages(ctx, ads);
     await prisma.metaSyncRun.update({ where: { id: run.id }, data: { status: "ok", rows: insights.length, apiCalls: ctx.calls, maxUsage: ctx.maxUsage, finishedAt: new Date() } });
-    return { status: "ok" as const, since, until, rows: insights.length, months: monthly.length, campaigns: campaigns.length, ads: ads.length, apiCalls: ctx.calls };
+    return { status: "ok" as const, since, until, rows: insights.length, platformRows: platformRows.length, months: monthly.length, campaigns: campaigns.length, ads: ads.length, apiCalls: ctx.calls };
   } catch (e) {
     const status = e instanceof Throttled ? "throttled" : "failed";
     if (status === "failed") logError("ads sync failed", e, { runId: run.id });

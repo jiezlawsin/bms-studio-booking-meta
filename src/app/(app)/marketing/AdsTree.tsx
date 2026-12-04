@@ -4,6 +4,8 @@ import { ChevronRight, ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AdsTreeAd, AdsTreeCampaign } from "@/lib/meta/ads-report";
 import type { FunnelRow } from "@/lib/attribution/funnel";
+import { InfoTip } from "@/components/InfoTip";
+import { MiniSplit } from "./PlatformSplit";
 
 const num = (n: number) => n.toLocaleString("en-PH");
 
@@ -31,7 +33,8 @@ export function AdImage({ ad, size = 36 }: { ad: Pick<AdsTreeAd, "id" | "hasImag
  * our own outcome numbers (chats here, bookings, paid revenue, ROAS) at campaign level, because a
  * booking is tied to the campaign of the last ad the customer messaged from.
  */
-export function AdsTree({ tree, funnel, showSpend, currency }: { tree: AdsTreeCampaign[]; funnel: FunnelRow[]; showSpend: boolean; currency: string }) {
+export function AdsTree({ tree, funnel, showSpend, currency, estimated = false }: { tree: AdsTreeCampaign[]; funnel: FunnelRow[]; showSpend: boolean; currency: string; estimated?: boolean }) {
+  const est = estimated ? "≈" : "";
   const [open, setOpen] = useState<Set<string>>(() => new Set(tree.slice(0, 1).map((c) => c.id)));
   const toggle = (id: string) => setOpen((s) => {
     const n = new Set(s);
@@ -43,8 +46,9 @@ export function AdsTree({ tree, funnel, showSpend, currency }: { tree: AdsTreeCa
   const byCampaign = new Map(funnel.map((f) => [f.campaignId, f]));
   const maxSpend = Math.max(1, ...tree.map((c) => c.spend));
 
-  const metaCells = (t: { spend: number; messagingStarted: number; costPerConversation: number | null }) => (
+  const metaCells = (t: { spend: number; messagingStarted: number; costPerConversation: number | null; spendShares: AdsTreeCampaign["spendShares"] }) => (
     <>
+      <td className="whitespace-nowrap px-2 py-2 text-right"><MiniSplit s={t.spendShares} /></td>
       {showSpend && <td className="num px-2 py-2 text-right">{money(t.spend)}</td>}
       <td className="num px-2 py-2 text-right">{num(t.messagingStarted)}</td>
       {showSpend && <td className="num px-2 py-2 text-right">{money(t.costPerConversation)}</td>}
@@ -55,10 +59,13 @@ export function AdsTree({ tree, funnel, showSpend, currency }: { tree: AdsTreeCa
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[860px] text-[11px]">
+      <table className="w-full min-w-[940px] text-[11px]">
         <thead>
           <tr className="lbl text-left">
             <th className="px-2 pb-2 font-medium">Campaign / ad set / ad</th>
+            <th className="px-2 pb-2 text-right font-medium">
+              <span className="inline-flex items-center gap-1">FB · IG <InfoTip text="Share of spend by placement." /></span>
+            </th>
             {showSpend && <th className="px-2 pb-2 text-right font-medium">Spend</th>}
             <th className="px-2 pb-2 text-right font-medium" title="Meta: new conversations started from the ad">Leads</th>
             {showSpend && <th className="px-2 pb-2 text-right font-medium" title="Spend ÷ leads">CPL</th>}
@@ -89,11 +96,11 @@ export function AdsTree({ tree, funnel, showSpend, currency }: { tree: AdsTreeCa
                     )}
                   </td>
                   {metaCells(c)}
-                  <td className="num px-2 py-2 text-right font-bold">{f ? num(f.bookings) : "0"}</td>
-                  <td className="num px-2 py-2 text-right">{f?.bookingRate == null ? "–" : `${f.bookingRate}%`}</td>
-                  {showSpend && <td className="num px-2 py-2 text-right">{money(f?.paid ?? 0)}</td>}
+                  <td className="num px-2 py-2 text-right font-bold">{f ? `${est}${num(Math.round(f.bookings))}` : "0"}</td>
+                  <td className="num px-2 py-2 text-right">{f?.bookingRate == null ? "–" : `${est}${f.bookingRate}%`}</td>
+                  {showSpend && <td className="num px-2 py-2 text-right">{est}{money(f?.paid ?? 0)}</td>}
                   {showSpend && (
-                    <td className={cn("num px-2 py-2 text-right font-bold", f?.roas != null && (f.roas >= 1 ? "text-ok" : "text-danger"))}>{f?.roas == null ? "–" : `${f.roas.toFixed(2)}×`}</td>
+                    <td className={cn("num px-2 py-2 text-right font-bold", f?.roas != null && (f.roas >= 1 ? "text-ok" : "text-danger"))}>{f?.roas == null ? "–" : `${est}${f.roas.toFixed(2)}×`}</td>
                   )}
                 </tr>
                 {isOpen &&

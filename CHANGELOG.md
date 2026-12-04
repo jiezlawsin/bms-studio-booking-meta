@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0] — 2026-12-04
+
+Facebook vs Instagram: ad results per placement on the Ads and Analytics pages (design approved by jiez, 4 Dec 2026).
+
+- **Ads sync** also pulls Meta's `publisher_platform` breakdown: per ad per day for the sync window, and per month for the monthly window (2 extra paged Graph calls per run). New tables `ad_insights_platform_daily` and `ad_spend_monthly_platform`.
+- **Ads page**: All / FB / IG filter (tiles, campaign tree and funnel follow it); a "Facebook vs Instagram" section with share bars (spend, leads, booked ≈, revenue ≈) and a card per platform (ROAS ≈, CPL, cost per booking ≈, leads → booked ≈); an FB · IG spend-share column in the campaign tree; FB / IG lead-share chips on top creatives.
+- Spend, impressions and leads per placement are Meta's numbers. Booked, revenue and ROAS per placement are **estimates**: each ad's bookings and paid revenue are split by its Facebook/Instagram share of Meta leads (spend share when it had no leads), marked "≈". Other = Messenger inbox, Audience Network, Threads.
+- **Analytics**: "Spend by platform" monthly stacked bars for spend and Meta leads.
+- The Sync button offers the last 90 days until the placement data has loaded, so one press fills the split.
+- `InfoTip` moved to `src/components/InfoTip.tsx` (still re-exported from the lead panel).
+- Migration `20261207090000_ads_platform_split` (run as meta_app from Terminal).
+
 ## [0.13.1] — 2026-12-03
 
 Polish after jiez's review of 0.13.0: smaller type, lead panel rebuilt from the v4 mockup.

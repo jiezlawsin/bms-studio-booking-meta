@@ -426,6 +426,42 @@ model MetaAdSpendMonthly {
   @@map("ad_spend_monthly")
 }
 
+/// Daily ad results per placement (Meta's `publisher_platform` breakdown: facebook, instagram,
+/// messenger, audience_network, threads, unknown). Rewritten for the sync window like
+/// ad_insights_daily; feeds the Facebook vs Instagram split.
+model MetaAdInsightPlatformDaily {
+  adId             String
+  date             DateTime @db.Date
+  platform         String
+  campaignId       String?
+  adsetId          String?
+  spend            Decimal  @db.Decimal(12, 2)
+  impressions      Int
+  clicks           Int
+  linkClicks       Int
+  messagingStarted Int
+  syncedAt         DateTime @default(now())
+
+  @@id([adId, date, platform])
+  @@index([date])
+  @@map("ad_insights_platform_daily")
+}
+
+/// Account-level monthly results per placement, kept permanently like ad_spend_monthly.
+model MetaAdSpendMonthlyPlatform {
+  month            DateTime @db.Date // first day of the month
+  platform         String
+  spend            Decimal  @db.Decimal(12, 2)
+  impressions      Int
+  clicks           Int
+  linkClicks       Int
+  messagingStarted Int
+  syncedAt         DateTime @default(now())
+
+  @@id([month, platform])
+  @@map("ad_spend_monthly_platform")
+}
+
 /// One row per sync run, shown on the Marketing page.
 model MetaSyncRun {
   id         String    @id @default(cuid())

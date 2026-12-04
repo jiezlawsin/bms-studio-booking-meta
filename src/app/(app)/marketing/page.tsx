@@ -4,11 +4,12 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { hasPermission } from "@/lib/require-permission";
 import { adsConfigured } from "@/lib/meta/ads-sync";
-import { ADS_RANGES, loadAdsReport, type AdsRange } from "@/lib/meta/ads-report";
+import { ADS_RANGES, loadAdsReport, PLATFORM_FILTERS, type AdsRange, type PlatformFilter } from "@/lib/meta/ads-report";
 import { cn, fullTime } from "@/lib/utils";
 import { SyncButton } from "./SyncButton";
 import { loadFunnel } from "@/lib/attribution/report";
 import { AdImage, AdsTree } from "./AdsTree";
+import { PlatformDot, PlatformSplit, ShareChips } from "./PlatformSplit";
 
 export const metadata = { title: "Ads (Meta) · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -26,20 +27,26 @@ function Tile({ label, value, hint, tone }: { label: string; value: string; hint
   );
 }
 
-export default async function MarketingPage({ searchParams }: { searchParams: { range?: string } }) {
+export default async function MarketingPage({ searchParams }: { searchParams: { range?: string; p?: string } }) {
   const session = await getServerSession(authOptions);
   if (!hasPermission(session, "marketing.view")) redirect("/inbox");
   const showSpend = hasPermission(session, "marketing.view_spend");
   const canSync = hasPermission(session, "inbox.manage_settings");
   const range: AdsRange = searchParams.range && searchParams.range in ADS_RANGES ? (searchParams.range as AdsRange) : "30d";
-  const r = await loadAdsReport(range);
-  const f = await loadFunnel(r.window.from, r.window.to, r.spendByCampaign, r.campaignNames);
+  const platform: PlatformFilter = searchParams.p && searchParams.p in PLATFORM_FILTERS ? (searchParams.p as PlatformFilter) : "all";
+  const r = await loadAdsReport(range, platform);
+  const f = await loadFunnel(r.window.from, r.window.to, r.spendByCampaign, r.campaignNames, { shares: r.shares, platform });
+  const est = platform === "all" ? "" : "≈";
+  const qs = (o: { range?: string; p?: string }) => {
+    const q = new URLSearchParams({ range: o.range ?? range, ...((o.p ?? platform) !== "all" ? { p: o.p ?? platform } : {}) });
+    return `/marketing?${q.toString()}`;
+  };
   const cur = r.currency ?? "PHP";
   const money = (n: number | null) => (n === null ? "–" : new Intl.NumberFormat("en-PH", { style: "currency", currency: cur, maximumFractionDigits: n >= 1000 || n === 0 ? 0 : 2 }).format(n));
   const adRows = f.rows.filter((x) => x.campaignId !== "manual");
-  const adBookings = adRows.reduce((n, x) => n + x.bookings, 0);
+  const adBookings = Math.round(adRows.reduce((n, x) => n + x.bookings, 0));
   const adPaid = adRows.reduce((n, x) => n + x.paid, 0);
-  const adChats = adRows.reduce((n, x) => n + x.chats, 0);
+  const adChats = Math.round(adRows.reduce((n, x) => n + x.chats, 0));
   const roas = r.overall.spend > 0 ? adPaid / r.overall.spend : null;
 
   return (
@@ -50,18 +57,26 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
           <div>
             <h1 className="text-[18px] font-extrabold tracking-tight">{showSpend ? "ad spend" : "leads from ads"}</h1>
             <p className="mt-0.5 text-[11px] text-muted">
-              {ADS_RANGES[range]} · <b className="text-ink">{num(adBookings)}</b> booking{adBookings === 1 ? "" : "s"} tied to ad chats
+              {ADS_RANGES[range]} · <b className="text-ink">{est}{num(adBookings)}</b> booking{adBookings === 1 ? "" : "s"} tied to ad chats
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl border border-line bg-panel p-0.5" aria-label="Platform">
+              {(Object.keys(PLATFORM_FILTERS) as PlatformFilter[]).map((k) => (
+                <Link key={k} href={qs({ p: k })} className={cn("flex items-center gap-1.5 rounded-[10px] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase", k === platform ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
+                  {k !== "all" && <PlatformDot p={k} />}
+                  {PLATFORM_FILTERS[k]}
+                </Link>
+              ))}
+            </div>
             <div className="flex rounded-xl border border-line bg-panel p-0.5">
               {(Object.keys(ADS_RANGES) as AdsRange[]).map((k) => (
-                <Link key={k} href={`/marketing?range=${k}`} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase", k === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
+                <Link key={k} href={qs({ range: k })} className={cn("rounded-[10px] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase", k === range ? "bg-ink text-bg" : "text-muted hover:text-ink")}>
                   {k}
                 </Link>
               ))}
             </div>
-            {canSync && <SyncButton days={r.lastRun ? 7 : 90} />}
+            {canSync && <SyncButton days={r.lastRun && r.hasPlatformData ? 7 : 90} />}
           </div>
         </div>
 
@@ -72,22 +87,33 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
         )}
 
         <div className={cn("grid grid-cols-2 gap-3", showSpend ? "md:grid-cols-3 xl:grid-cols-6" : "md:grid-cols-4")}>
-          <Tile label="Leads (Meta)" value={num(r.overall.messagingStarted)} hint={`${num(adChats)} ad chats in the inbox`} tone="accent" />
+          <Tile label="Leads (Meta)" value={num(r.overall.messagingStarted)} hint={`${est}${num(adChats)} ad chats in the inbox`} tone="accent" />
           {showSpend && <Tile label="Cost / lead" value={money(r.overall.costPerConversation)} hint={`CPM ${money(r.overall.cpm)}`} />}
-          <Tile label="Booked" value={num(adBookings)} hint={adChats ? `${Math.round((adBookings / adChats) * 100)}% of ad chats` : undefined} tone="ok" />
-          {showSpend && <Tile label="Cost / booking" value={adBookings ? money(r.overall.spend / adBookings) : "–"} />}
-          {showSpend && <Tile label="Revenue" value={money(adPaid)} hint="paid, from tied bookings" />}
-          {showSpend && <Tile label="ROAS" value={roas === null ? "–" : `${roas.toFixed(2)}×`} tone={roas === null ? undefined : roas >= 1 ? "ok" : "danger"} />}
+          <Tile label="Booked" value={`${est}${num(adBookings)}`} hint={adChats ? `${Math.round((adBookings / adChats) * 100)}% of ad chats` : undefined} tone="ok" />
+          {showSpend && <Tile label="Cost / booking" value={adBookings ? `${est}${money(r.overall.spend / adBookings)}` : "–"} />}
+          {showSpend && <Tile label="Revenue" value={`${est}${money(adPaid)}`} hint="paid, from tied bookings" />}
+          {showSpend && <Tile label="ROAS" value={roas === null ? "–" : `${est}${roas.toFixed(2)}×`} tone={roas === null ? undefined : roas >= 1 ? "ok" : "danger"} />}
           {!showSpend && <Tile label="Link clicks" value={num(r.overall.linkClicks)} hint={`CTR ${pct(r.overall.ctr)}`} />}
           {!showSpend && <Tile label="Impressions" value={num(r.overall.impressions)} />}
         </div>
+
+        {r.hasPlatformData ? (
+          <PlatformSplit
+            meta={r.byPlatform}
+            outcomes={{ bookings: f.byPlatform.bookings, paid: f.byPlatform.paid }}
+            showSpend={showSpend}
+            money={money}
+          />
+        ) : (
+          <p className="rounded-xl border border-line bg-panel2 p-2.5 text-xs text-muted">Facebook vs Instagram shows after the next Sync of the last 90 days.</p>
+        )}
 
         <section className="surface p-4">
           <div className="mb-3 flex flex-wrap items-baseline gap-2">
             <h2 className="text-lg font-extrabold tracking-tight">Campaigns</h2>
             <span className="lbl">tap a campaign to open its ad sets and ads</span>
           </div>
-          {r.tree.length === 0 ? <p className="lbl py-6 text-center">No ad results in this period yet</p> : <AdsTree tree={r.tree} funnel={f.rows} showSpend={showSpend} currency={cur} />}
+          {r.tree.length === 0 ? <p className="lbl py-6 text-center">No ad results in this period yet</p> : <AdsTree tree={r.tree} funnel={f.rows} showSpend={showSpend} currency={cur} estimated={platform !== "all"} />}
           <p className="mt-3 text-xs text-muted">
             {f.bookingsInPeriod} booking{f.bookingsInPeriod === 1 ? "" : "s"} made in this period: {f.attributed} tied to a chat ({f.verified} verified by an ad or booking link, {f.matched} by the match finder, the rest by staff), {f.bookingsInPeriod - f.attributed} not tied yet. <Link href="/matches" className="font-semibold text-info underline-offset-2 hover:underline">Booking matches</Link> shows likely chats.
           </p>
@@ -112,6 +138,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
                       <span><b>{num(a.messagingStarted)}</b> leads</span>
                       {showSpend && <span className="text-card-muted">{money(a.costPerConversation)}/lead</span>}
                     </div>
+                    <ShareChips s={a.leadShares} />
                   </div>
                 </div>
               ))}
