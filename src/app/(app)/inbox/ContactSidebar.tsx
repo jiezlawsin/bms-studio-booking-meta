@@ -71,7 +71,7 @@ export function StageEditor({ detail, onChanged }: { detail: Detail; onChanged: 
             const s = e.target.value as LeadStage;
             void save(s === "lost" ? { stage: s, lostReason: reason } : { stage: s });
           }}
-          className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 text-xs"
+          className="min-w-0 flex-1 rounded-md border border-card-line bg-white/70 px-2 py-1 text-xs text-card-ink"
           aria-label="Set stage"
         >
           {LEAD_STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
@@ -85,7 +85,7 @@ export function StageEditor({ detail, onChanged }: { detail: Detail; onChanged: 
               setReason(r);
               void save({ stage: "lost", lostReason: r });
             }}
-            className="min-w-0 rounded-md border border-line bg-panel px-2 py-1 text-xs"
+            className="min-w-0 rounded-md border border-card-line bg-white/70 px-2 py-1 text-xs text-card-ink"
             aria-label="Lost reason"
           >
             {LOST_REASONS.map((r) => <option key={r} value={r}>{LOST_REASON_LABEL[r]}</option>)}
