@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { contactPhotoPath, removeImages } from "@/lib/media-store";
 
 /** jiez, 2 Dec 2026: keep messages and media 90 days. */
 export const RETENTION_DAYS = 90;
@@ -22,8 +21,7 @@ export interface PurgeResult {
  * holds long locks:
  * - messages (and their attachments, by cascade) sent before the cutoff;
  * - conversations with no activity since the cutoff, with everything hanging off them (notes,
- *   tags, events, SLA rows cascade), except booked ones and ones tied to a booking: those rows
- *   (name, tags, stage, ad) are kept so conversions stay counted, while their messages still go;
+ *   tags, events, SLA rows cascade);
  * - contacts left with no conversation and not updated since the cutoff;
  * - audit events and SLA rows older than the cutoff on conversations that are still active.
  * Only the meta schema is touched.
@@ -43,10 +41,7 @@ export async function purgeOldData(now = new Date(), maxBatches = 20): Promise<P
 
   r.conversations = await loop(() =>
     prisma.$executeRaw`DELETE FROM meta.conversations WHERE id IN (
-      SELECT c.id FROM meta.conversations c WHERE c."lastMessageAt" < ${cutoff}
-        AND c."leadStage" <> 'booked'
-        AND NOT EXISTS (SELECT 1 FROM meta.booking_attributions a WHERE a."conversationId" = c.id)
-      LIMIT ${BATCH})`,
+      SELECT id FROM meta.conversations WHERE "lastMessageAt" < ${cutoff} LIMIT ${BATCH})`,
   );
   r.messages = await loop(() =>
     prisma.$executeRaw`DELETE FROM meta.messages WHERE id IN (
@@ -60,14 +55,11 @@ export async function purgeOldData(now = new Date(), maxBatches = 20): Promise<P
     prisma.$executeRaw`DELETE FROM meta.sla_obligations WHERE id IN (
       SELECT id FROM meta.sla_obligations WHERE "openedAt" < ${cutoff} AND "closedAt" IS NOT NULL LIMIT ${BATCH})`,
   );
-  r.contacts = await loop(async () => {
-    const gone = await prisma.$queryRaw<{ id: string; photoPath: string | null }[]>`DELETE FROM meta.contacts WHERE id IN (
+  r.contacts = await loop(() =>
+    prisma.$executeRaw`DELETE FROM meta.contacts WHERE id IN (
       SELECT k.id FROM meta.contacts k
       WHERE k."updatedAt" < ${cutoff} AND NOT EXISTS (SELECT 1 FROM meta.conversations c WHERE c."contactId" = k.id)
-      LIMIT ${BATCH}) RETURNING id, "photoPath"`;
-    // Their stored profile photos go too.
-    await removeImages(gone.filter((g) => g.photoPath).map((g) => contactPhotoPath(g.id)));
-    return gone.length;
-  });
+      LIMIT ${BATCH})`,
+  );
   return r;
 }

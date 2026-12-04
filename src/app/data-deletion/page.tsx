@@ -9,7 +9,7 @@ export default function DataDeletionPage({ searchParams }: { searchParams: { cod
   return (
     <PublicPage title="Deleting your data" updated="3 December 2026">
       {code && (
-        <div className="rounded-md border border-ok/40 bg-ok/10 p-3 text-ok">
+        <div className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
           Deletion request <span className="font-mono">{code}</span> has been processed. Any conversation data we held for your account
           was deleted when the request arrived.
         </div>

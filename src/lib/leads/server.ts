@@ -13,8 +13,6 @@ import {
   type StageTrigger,
 } from "./stages";
 import { buildStageFunnel } from "./funnel";
-import { autoFollowUp, extractLeadFacts, mergeLeadFacts, parseLeadFields, sameFollowUp, type LeadFields } from "./fields";
-import { listPackageNames } from "@/lib/booking-read";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -30,8 +28,6 @@ const LEAD_SELECT = {
   lastCustomerMessageAt: true,
   lastStaffReplyAt: true,
   bookingRef: true,
-  leadFields: true,
-  followUpAt: true,
 } as const;
 
 type LeadRow = Prisma.ConversationGetPayload<{ select: typeof LEAD_SELECT }>;
@@ -68,11 +64,8 @@ async function writeStage(
       leadMaxRank: Math.max(c.leadMaxRank, stageRank(to)),
       lostReason: to === "lost" ? lostReason : null,
       leadPriority: priority,
-      // Booked or lost: no more follow-up reminders.
-      ...(to === "booked" || to === "lost" ? { followUpAt: null } : {}),
     },
   });
-  if (to === "booked" || to === "lost") await clearFollowUpJson(db, c.id);
   await db.conversationEvent.create({
     data: {
       conversationId: c.id,
@@ -82,45 +75,6 @@ async function writeStage(
       before: { stage: c.leadStage, by: c.leadStageBy },
       after: { stage: to, by, ...(to === "lost" && lostReason ? { lostReason } : {}) },
     },
-  });
-}
-
-async function clearFollowUpJson(db: Db, conversationId: string) {
-  const row = await db.conversation.findUnique({ where: { id: conversationId }, select: { leadFields: true } });
-  const lf = parseLeadFields(row?.leadFields);
-  if (!lf.followUp) return;
-  await db.conversation.update({ where: { id: conversationId }, data: { leadFields: { ...lf, followUp: null } as unknown as Prisma.InputJsonValue } });
-}
-
-/**
- * Reads one customer message for lead details (package, date, people, budget, requests, intent)
- * and stores what's new. A customer message also ends any automatic follow-up (it's our turn to
- * reply, which the reply clock covers). Never throws; one read and at most one write.
- */
-export async function applyLeadFacts(conversationId: string, text: string | null, messageId: string, at: Date, db: Db = prisma): Promise<void> {
-  try {
-    const packages = await listPackageNames().catch(() => [] as string[]);
-    const x = extractLeadFacts(text, { now: at, packages });
-    const row = await db.conversation.findUnique({ where: { id: conversationId }, select: { leadFields: true } });
-    if (!row) return;
-    const before = parseLeadFields(row.leadFields);
-    let next: LeadFields = mergeLeadFacts(before, x, at, messageId);
-    if (next.followUp?.by === "auto") next = { ...next, followUp: null };
-    if (next === before) return;
-    await db.conversation.update({
-      where: { id: conversationId },
-      data: { leadFields: next as unknown as Prisma.InputJsonValue, ...(before.followUp && !next.followUp ? { followUpAt: null } : {}) },
-    });
-  } catch (e) {
-    logError("lead details update failed", e, { conversationId });
-  }
-}
-
-/** Saves lead details changed by staff (fields or follow-up), keeping followUpAt in step. */
-export async function saveLeadFields(conversationId: string, next: LeadFields): Promise<void> {
-  await prisma.conversation.update({
-    where: { id: conversationId },
-    data: { leadFields: next as unknown as Prisma.InputJsonValue, followUpAt: next.followUp ? new Date(next.followUp.at) : null },
   });
 }
 
@@ -161,9 +115,7 @@ export async function leadAfterUntie(conversationId: string): Promise<void> {
   try {
     const remaining = await prisma.bookingAttribution.count({ where: { conversationId } });
     if (remaining) return;
-    const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { bookingRef: true, bookedMark: true } });
-    // Marked booked by a label or staff: it stays booked (back on the "Booked, no booking" list).
-    if (c?.bookedMark) return;
+    const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { bookingRef: true } });
     if (c) await applyLeadTrigger(conversationId, { kind: "booking_untied", hasBookingLink: !!c.bookingRef });
   } catch (e) {
     logError("lead untie update failed", e, { conversationId });
@@ -181,37 +133,7 @@ export async function setStageByStaff(
   const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: LEAD_SELECT });
   if (!c) return false;
   if (c.leadStage === stage && c.leadStageBy === "staff" && (stage !== "lost" || c.lostReason === lostReason)) return true;
-  await prisma.$transaction(async (tx) => {
-    await writeStage(tx, c, stage, "staff", actor, now, lostReason);
-    // Booked by hand = a booked mark (shows on "Booked, no booking" until a booking is tied).
-    if (stage === "booked") await tx.conversation.updateMany({ where: { id: c.id, bookedMark: null }, data: { bookedMark: "staff", bookedMarkAt: now, bookedMarkDismissed: false } });
-    else await tx.conversation.updateMany({ where: { id: c.id, bookedMark: { not: null } }, data: { bookedMark: null, bookedMarkAt: null } });
-  });
-  return true;
-}
-
-/**
- * Marks a chat booked from a Page label that means booked (import). Skipped when staff already
- * said "Not booked". The stage becomes Booked (kept like a staff pick) until staff change it.
- */
-export async function markBookedFromLabel(conversationId: string, now = new Date()): Promise<boolean> {
-  const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { ...LEAD_SELECT, bookedMark: true, bookedMarkDismissed: true } });
-  if (!c || c.bookedMarkDismissed) return false;
-  await prisma.$transaction(async (tx) => {
-    if (c.leadStage !== "booked") await writeStage(tx, c, "booked", "staff", { userId: null, name: "Page label" }, now);
-    if (!c.bookedMark) await tx.conversation.update({ where: { id: c.id }, data: { bookedMark: "label", bookedMarkAt: now } });
-  });
-  return !c.bookedMark;
-}
-
-/** Staff: "Not booked". Clears the mark, so it leaves the list and booked counts, and won't come back on a re-import. */
-export async function unmarkBooked(conversationId: string, actor: { userId: string; name: string }, now = new Date()): Promise<boolean> {
-  const c = await prisma.conversation.findUnique({ where: { id: conversationId }, select: LEAD_SELECT });
-  if (!c) return false;
-  await prisma.$transaction(async (tx) => {
-    if (c.leadStage === "booked") await writeStage(tx, c, "engaged", "auto", actor, now);
-    await tx.conversation.update({ where: { id: c.id }, data: { bookedMark: null, bookedMarkAt: null, bookedMarkDismissed: true, leadMaxRank: Math.min(c.leadMaxRank, 3) } });
-  });
+  await prisma.$transaction(async (tx) => writeStage(tx, c, stage, "staff", actor, now, lostReason));
   return true;
 }
 
@@ -237,11 +159,10 @@ const REFRESH_BATCH = 500;
  * 30 days (older ones are cold already and never change without a new message). One read of
  * those chats plus one read of their latest ad referral; writes only rows that changed.
  */
-export async function refreshLeads(now = new Date()): Promise<{ quiet: number; priorities: number; followUps: number }> {
+export async function refreshLeads(now = new Date()): Promise<{ quiet: number; priorities: number }> {
   const since = new Date(now.getTime() - REFRESH_WINDOW_DAYS * 86_400_000);
   let quiet = 0;
   let priorities = 0;
-  let followUps = 0;
   let cursor: string | undefined;
   for (;;) {
     const rows = await prisma.conversation.findMany({
@@ -270,25 +191,14 @@ export async function refreshLeads(now = new Date()): Promise<{ quiet: number; p
         continue;
       }
       const priority = leadPriority({ stage, stageAt: c.leadStageAt, lastCustomerMessageAt: c.lastCustomerMessageAt, lastAdReferralAt: adAt.get(c.contactId) ?? null }, now);
-      // Automatic follow-up: a day after our last reply to someone who asked price or got the link.
-      const lf = parseLeadFields(c.leadFields);
-      const fu = autoFollowUp({ stage, lastStaffReplyAt: c.lastStaffReplyAt, lastCustomerMessageAt: c.lastCustomerMessageAt, current: lf.followUp });
-      const fuChanged = !sameFollowUp(fu, lf.followUp);
-      if (priority !== c.leadPriority || fuChanged) {
-        await prisma.conversation.update({
-          where: { id: c.id },
-          data: {
-            leadPriority: priority,
-            ...(fuChanged ? { leadFields: { ...lf, followUp: fu } as unknown as Prisma.InputJsonValue, followUpAt: fu ? new Date(fu.at) : null } : {}),
-          },
-        });
-        if (priority !== c.leadPriority) priorities++;
-        if (fuChanged) followUps++;
+      if (priority !== c.leadPriority) {
+        await prisma.conversation.update({ where: { id: c.id }, data: { leadPriority: priority } });
+        priorities++;
       }
     }
     if (rows.length < REFRESH_BATCH) break;
   }
-  return { quiet, priorities, followUps };
+  return { quiet, priorities };
 }
 
 /** True when a reply carries this chat's booking link code. */

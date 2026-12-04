@@ -6,7 +6,6 @@ import { actorName } from "@/lib/inbox/send";
 import { extractContactDetails, planAttribution } from "./rules";
 import { SIGNAL_LABEL, type Signal } from "./matcher";
 import { applyLeadTrigger, leadAfterUntie } from "@/lib/leads/server";
-import { refreshCustomerTypes } from "@/lib/customers/server";
 
 type Result = { ok: true } | { ok: false; status: number; error: string };
 
@@ -44,7 +43,6 @@ export async function attributeBooking(session: Session, conversationId: string,
   });
   await applyLeadTrigger(conversationId, { kind: "booking_tied" });
   if (movedFrom) await leadAfterUntie(movedFrom);
-  await refreshCustomerTypes(movedFrom ? [conversationId, movedFrom] : [conversationId]);
   return { ok: true };
 }
 
@@ -66,7 +64,6 @@ export async function removeAttribution(session: Session, conversationId: string
     }),
   ]);
   await leadAfterUntie(conversationId);
-  await refreshCustomerTypes([conversationId]);
   return { ok: true };
 }
 

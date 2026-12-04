@@ -1,6 +1,6 @@
 /**
  * Chat booking links (pure, unit tested in booking-link.test.ts). Staff send
- * https://www.aninagstudio.ph/book?c=K7M2QX (straight to the booking page); studio-booking saves the code on the booking it ends in
+ * https://www.aninagstudio.ph/?c=K7M2QX; studio-booking saves the code on the booking it ends in
  * (bookings."chatRef"), and the cron ties that booking to the chat. Proof by the customer's own
  * click, so it counts as verified, like an ad referral.
  */
@@ -26,13 +26,9 @@ export function generateBookingRef(randomBytes: (n: number) => Uint8Array): stri
   return (out + "AAAAAA").slice(0, BOOKING_REF_LENGTH);
 }
 
-/** Where the link opens when the base URL is just the site (jiez, 4 Dec 2026: the booking page, not home). */
-export const BOOKING_PATH = "/book";
-
-/** The link staff send. A bare site URL gets /book; a base with its own path keeps it. */
+/** The link staff send. `base` may carry a path (e.g. …/book). */
 export function bookingLinkUrl(base: string | undefined, code: string): string {
   const url = new URL(base?.trim() || DEFAULT_SITE_URL);
-  if (url.pathname === "/" || url.pathname === "") url.pathname = BOOKING_PATH;
   url.searchParams.set("c", code);
   return url.toString();
 }

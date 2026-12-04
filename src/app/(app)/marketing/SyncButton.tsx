@@ -18,7 +18,7 @@ export function SyncButton({ days }: { days: number }) {
     router.refresh();
   }
   return (
-    <button onClick={run} disabled={busy} className="btn disabled:opacity-50">
+    <button onClick={run} disabled={busy} className="inline-flex items-center gap-1 rounded-md border border-stone-300 px-2.5 py-1 text-xs font-medium disabled:opacity-50 dark:border-stone-700">
       <RefreshCw className={busy ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
       {busy ? "Syncing…" : `Sync last ${days} days`}
     </button>

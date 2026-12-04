@@ -26,10 +26,6 @@
     {
       "path": "/api/cron/meta-ads-sync?days=28",
       "schedule": "30 20 * * 0"
-    },
-    {
-      "path": "/api/cron/meta-weekly",
-      "schedule": "5 0 * * 1"
     }
   ]
 }

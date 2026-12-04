@@ -68,8 +68,6 @@ model MetaContact {
   username         String? // Instagram handle
   profilePicUrl    String?
   profileFetchedAt DateTime?
-  // Our own copy of the profile photo in storage (src/lib/media-store.ts); Meta's link expires.
-  photoPath        String?
   // Set by staff, or from a booking made through this chat's booking link. Never guessed.
   customerEmail    String?
   customerPhone    String?
@@ -85,60 +83,38 @@ model MetaContact {
 }
 
 model Conversation {
-  id                     String             @id @default(cuid())
-  platform               MetaPlatform
-  contactId              String
-  status                 ConversationStatus @default(open)
+  id                    String             @id @default(cuid())
+  platform              MetaPlatform
+  contactId             String
+  status                ConversationStatus @default(open)
   // studio-booking users.id (no FK: that table lives in another schema the app may only read)
-  assignedUserId         String?
-  unreadCount            Int                @default(0)
-  lastMessageAt          DateTime
-  lastMessagePreview     String?
-  lastCustomerMessageAt  DateTime?
-  lastStaffReplyAt       DateTime?
+  assignedUserId        String?
+  unreadCount           Int                @default(0)
+  lastMessageAt         DateTime
+  lastMessagePreview    String?
+  lastCustomerMessageAt DateTime?
+  lastStaffReplyAt      DateTime?
   // True for threads pulled in by the go-live backfill: excluded from SLA statistics.
-  isImported             Boolean            @default(false)
+  isImported            Boolean            @default(false)
   // SLA: current cycle number and the open obligation's times (null = nothing waiting for a reply).
   // Copied here so the inbox list can show countdowns and filter without a join.
-  slaCycle               Int                @default(0)
-  slaDueAt               DateTime?
-  slaWarnAt              DateTime?
+  slaCycle              Int                @default(0)
+  slaDueAt              DateTime?
+  slaWarnAt             DateTime?
   // Code for this chat's booking link (?c=CODE), made the first time staff insert the link.
-  bookingRef             String?            @unique
+  bookingRef            String?            @unique
   // Lead stage (src/lib/leads/stages.ts): new | engaged | asked_price | link_sent | booked | quiet | lost.
   // leadStageBy "staff" = picked by hand, so automatic moves leave it alone (except a booking tie).
   // leadMaxRank = furthest funnel step ever reached (0 new .. 4 booked), kept for the funnel.
   // leadPriority hot | warm | cold | null (booked), refreshed on every change and by the hourly job.
-  leadStage              String             @default("new")
-  leadStageBy            String             @default("auto")
-  leadStageAt            DateTime           @default(now())
-  leadMaxRank            Int                @default(0)
-  lostReason             String?
-  leadPriority           String?
-  // Lead details + intents + follow-up (src/lib/leads/fields.ts), auto-filled from customer
-  // messages and correctable by staff. followUpAt mirrors leadFields.followUp for filtering.
-  leadFields             Json?
-  followUpAt             DateTime?
-  // New vs repeat customer (src/lib/customers/customer-type.ts): new | repeat | maybe | null (not
-  // known yet). customerTypeBy "staff" = set by hand, so refreshes leave it alone. customerPast =
-  // the earlier bookings behind repeat/maybe ({id, at, name, pkg, paid}[], no email/phone).
-  // customerCheckedAt null or older than the last customer message = due for a refresh.
-  customerType           String?
-  customerTypeBy         String             @default("auto")
-  customerPast           Json?
-  customerMaybeDismissed Boolean            @default(false)
-  customerCheckedAt      DateTime?
-  // Marked booked without a booking tie yet (src/lib/attribution/booked-chats.ts): "label" = a
-  // Page label that means booked (Booked, Paid), "staff" = stage set to Booked by hand. With no
-  // booking tied, the chat is "booked, not linked": counted as booked, never given revenue.
-  // bookedMarkDismissed = staff said "Not booked", so a re-import doesn't mark it again.
-  // bookedMatchAt = last time the chat-side match finder looked for its booking.
-  bookedMark             String?
-  bookedMarkAt           DateTime?
-  bookedMarkDismissed    Boolean            @default(false)
-  bookedMatchAt          DateTime?
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
+  leadStage             String             @default("new")
+  leadStageBy           String             @default("auto")
+  leadStageAt           DateTime           @default(now())
+  leadMaxRank           Int                @default(0)
+  lostReason            String?
+  leadPriority          String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
 
   contact        MetaContact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
   messages       Message[]
@@ -154,9 +130,6 @@ model Conversation {
   @@index([slaDueAt])
   @@index([leadStage])
   @@index([leadPriority, lastMessageAt(sort: Desc)])
-  @@index([followUpAt])
-  @@index([customerType])
-  @@index([bookedMark])
   @@map("conversations")
 }
 
@@ -265,15 +238,11 @@ model ConversationNote {
 /// Managed labels. `isSystem` tags (e.g. "Qualified", used by attribution reports) can't be
 /// renamed or deleted.
 model Tag {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  color       String   @default("stone")
-  isSystem    Boolean  @default(false)
-  // The Page label (Business Suite) this tag was copied from, by the import.
-  metaLabelId String?  @unique
-  // A chat with this tag counts as booked (Booked, Paid): picked on the import panel.
-  meansBooked Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   @default("stone")
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
 
   conversations ConversationTag[]
 
@@ -407,8 +376,6 @@ model MetaAd {
   name         String
   status       String?
   thumbnailUrl String?
-  // Our own copy of the creative image (kept after the ad is gone), see src/lib/media-store.ts.
-  imagePath    String?
   syncedAt     DateTime @default(now())
 
   @@index([campaignId])
@@ -448,42 +415,6 @@ model MetaAdSpendMonthly {
   syncedAt         DateTime @default(now())
 
   @@map("ad_spend_monthly")
-}
-
-/// Daily ad results per placement (Meta's `publisher_platform` breakdown: facebook, instagram,
-/// messenger, audience_network, threads, unknown). Rewritten for the sync window like
-/// ad_insights_daily; feeds the Facebook vs Instagram split.
-model MetaAdInsightPlatformDaily {
-  adId             String
-  date             DateTime @db.Date
-  platform         String
-  campaignId       String?
-  adsetId          String?
-  spend            Decimal  @db.Decimal(12, 2)
-  impressions      Int
-  clicks           Int
-  linkClicks       Int
-  messagingStarted Int
-  syncedAt         DateTime @default(now())
-
-  @@id([adId, date, platform])
-  @@index([date])
-  @@map("ad_insights_platform_daily")
-}
-
-/// Account-level monthly results per placement, kept permanently like ad_spend_monthly.
-model MetaAdSpendMonthlyPlatform {
-  month            DateTime @db.Date // first day of the month
-  platform         String
-  spend            Decimal  @db.Decimal(12, 2)
-  impressions      Int
-  clicks           Int
-  linkClicks       Int
-  messagingStarted Int
-  syncedAt         DateTime @default(now())
-
-  @@id([month, platform])
-  @@map("ad_spend_monthly_platform")
 }
 
 /// One row per sync run, shown on the Marketing page.
@@ -577,18 +508,6 @@ model BookingMatchSuggestion {
   @@map("booking_match_suggestions")
 }
 
-/// Staff said this booking didn't come from a chat (walk-in, website, referral...): off the
-/// "Bookings, no chat" list, and counted under that source.
-model BookingNoChat {
-  bookingId  String   @id
-  reason     String // walk_in | website | referral | other
-  byUserId   String
-  byUserName String?
-  createdAt  DateTime @default(now())
-
-  @@map("booking_no_chat")
-}
-
 /// Bookings the match finder already looked at (recent ones are looked at again hourly).
 model BookingMatchScan {
   bookingId        String   @id
@@ -597,15 +516,4 @@ model BookingMatchScan {
 
   @@index([bookingCreatedAt])
   @@map("booking_match_scans")
-}
-
-/// Weekly digest (src/lib/weekly): one saved week (Monday, Manila) of numbers for the Weekly page.
-/// Ids and counts only, no customer data. Re-saved by the Monday cron for 5 weeks, then final, so
-/// weeks stay after chats are deleted at 90 days. ~2 KB a row, ~0.1 MB a year.
-model WeeklyDigest {
-  week       DateTime @id @db.Date
-  stats      Json
-  computedAt DateTime @default(now())
-
-  @@map("weekly_digests")
 }

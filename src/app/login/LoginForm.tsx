@@ -26,19 +26,19 @@ export function LoginForm({ error, callbackUrl }: { error?: string; callbackUrl?
     else setMessage(MESSAGES[res?.error ?? ""] ?? MESSAGES.CredentialsSignin);
   }
 
-  const input = "field mt-1 w-full";
+  const input = "mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-stone-500 dark:border-stone-700 dark:bg-stone-950";
   return (
     <form onSubmit={onSubmit} className="mt-5 space-y-3">
-      <label className="lbl block text-ink">
+      <label className="block text-sm">
         Email
         <input name="email" type="email" autoComplete="email" required className={input} />
       </label>
-      <label className="lbl block text-ink">
+      <label className="block text-sm">
         Password
         <input name="password" type="password" autoComplete="current-password" required className={input} />
       </label>
-      {message && <p className="text-sm text-danger">{message}</p>}
-      <button disabled={busy} className="btn btn-accent w-full justify-center py-2.5 disabled:opacity-60">
+      {message && <p className="text-sm text-red-600">{message}</p>}
+      <button disabled={busy} className="w-full rounded-md bg-stone-900 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-stone-100 dark:text-stone-900">
         {busy ? "Signing in…" : "Sign in"}
       </button>
     </form>

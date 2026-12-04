@@ -5,7 +5,6 @@ import { decideMatch, MATCH_WINDOW_DAYS, nameTokens, SIGNAL_LABEL, type MatchCan
 import { planAttribution } from "./rules";
 import { SYSTEM_USER_ID } from "./booking-link-server";
 import { applyLeadTrigger } from "@/lib/leads/server";
-import { customerTypeDue } from "@/lib/customers/server";
 
 const DAY = 86_400_000;
 /** Messages typed up to this long after booking still count ("booked! ref ABC123"). */
@@ -75,8 +74,8 @@ async function candidatesFor(b: MatchableBooking, handles: string[]): Promise<Ma
   }));
 }
 
-/** Records an automatic tie (undo = Remove in the chat, which stops it coming back). Used by both match finders. */
-export async function autoTie(b: MatchableBooking, conversationId: string, signals: Signal[]): Promise<boolean> {
+/** Records an automatic tie (undo = Remove in the chat, which stops it coming back). */
+async function autoTie(b: MatchableBooking, conversationId: string, signals: Signal[]): Promise<boolean> {
   const conv = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { contactId: true } });
   if (!conv) return false;
   const referrals = await prisma.metaReferral.findMany({ where: { contactId: conv.contactId }, select: { adId: true, receivedAt: true } });
@@ -102,7 +101,6 @@ export async function autoTie(b: MatchableBooking, conversationId: string, signa
       }),
     ]);
     await applyLeadTrigger(conversationId, { kind: "booking_tied" });
-    await customerTypeDue([conversationId]);
     return true;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return false; // tied meanwhile
