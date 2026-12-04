@@ -11,6 +11,8 @@ import { loadFunnel } from "@/lib/attribution/report";
 import { AdImage, AdsTree } from "./AdsTree";
 import { PlatformDot, PlatformSplit, ShareChips } from "./PlatformSplit";
 import { CustomerSplit } from "./CustomerSplit";
+import { BookedSplit } from "./BookedSplit";
+import { bookedFromChats } from "@/lib/attribution/booked-chats";
 
 export const metadata = { title: "Ads (Meta) · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -36,7 +38,10 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
   const range: AdsRange = searchParams.range && searchParams.range in ADS_RANGES ? (searchParams.range as AdsRange) : "30d";
   const platform: PlatformFilter = searchParams.p && searchParams.p in PLATFORM_FILTERS ? (searchParams.p as PlatformFilter) : "all";
   const r = await loadAdsReport(range, platform);
-  const f = await loadFunnel(r.window.from, r.window.to, r.spendByCampaign, r.campaignNames, { shares: r.shares, platform });
+  const [f, bookedChats] = await Promise.all([
+    loadFunnel(r.window.from, r.window.to, r.spendByCampaign, r.campaignNames, { shares: r.shares, platform }),
+    bookedFromChats(r.window.from, r.window.to),
+  ]);
   const est = platform === "all" ? "" : "≈";
   const qs = (o: { range?: string; p?: string }) => {
     const q = new URLSearchParams({ range: o.range ?? range, ...((o.p ?? platform) !== "all" ? { p: o.p ?? platform } : {}) });
@@ -108,6 +113,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
         ) : (
           <p className="rounded-xl border border-line bg-panel2 p-2.5 text-xs text-muted">Facebook vs Instagram shows after the next Sync of the last 90 days.</p>
         )}
+
+        <BookedSplit b={bookedChats} showSpend={showSpend} money={money} />
 
         <CustomerSplit c={f.customers} spend={r.overall.spend} showSpend={showSpend} est={est} money={money} />
 

@@ -5,8 +5,12 @@ import { toast } from "sonner";
 import { Check, RefreshCw, X } from "lucide-react";
 import { formatInTimeZone } from "date-fns-tz";
 import { cn } from "@/lib/utils";
-import type { MatchesPageData } from "@/lib/attribution/matches-view";
+import type { MatchesPageData, MatchQueuesData } from "@/lib/attribution/matches-view";
+import { InfoTip } from "@/components/InfoTip";
 import { Avatar } from "../inbox/bits";
+import { BookedNoBooking, BookingsNoChat } from "./MatchQueues";
+
+type Tab = "confirm" | "booked" | "nochat" | "auto";
 
 type Data = MatchesPageData;
 const TZ = "Asia/Manila";
@@ -37,12 +41,20 @@ function BookingLine({ b }: { b: NonNullable<Data["autoTies"][number]["booking"]
 
 export function MatchesClient({ canAct }: { canAct: boolean }) {
   const [data, setData] = useState<Data | null>(null);
+  const [queues, setQueues] = useState<MatchQueuesData | null>(null);
+  const [tab, setTab] = useState<Tab | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/matches", { cache: "no-store" });
-    if (res.ok) setData(await res.json());
+    const [a, b] = await Promise.all([fetch("/api/matches", { cache: "no-store" }), fetch("/api/matches/queues", { cache: "no-store" })]);
+    const d: Data | null = a.ok ? await a.json() : null;
+    const q: MatchQueuesData | null = b.ok ? await b.json() : null;
+    if (d) setData(d);
+    if (q) setQueues(q);
+    // First load: open the first list with something in it.
+    setTab((t) => t ?? (d?.toConfirm.length ? "confirm" : q?.bookedNoBooking.total ? "booked" : q?.bookingsNoChat.total ? "nochat" : "confirm"));
+    window.dispatchEvent(new Event("matches-changed"));
   }, []);
   useEffect(() => void load(), [load]);
 
@@ -68,7 +80,7 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
 
   async function scan(scope: "recent" | "all") {
     setScanning(true);
-    let total = { scanned: 0, autoTied: 0, suggested: 0 };
+    let total = { scanned: 0, autoTied: 0, suggested: 0, chats: 0 };
     try {
       for (let pass = 0; pass < 20; pass++) {
         const res = await fetch("/api/matches/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope }) });
@@ -77,10 +89,10 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
           toast.error(body.error ?? "Scan failed");
           break;
         }
-        total = { scanned: total.scanned + body.scanned, autoTied: total.autoTied + body.autoTied, suggested: total.suggested + body.suggested };
+        total = { scanned: total.scanned + body.scanned, autoTied: total.autoTied + body.autoTied + (body.bookedLinked ?? 0), suggested: total.suggested + body.suggested, chats: total.chats + (body.bookedChats ?? 0) };
         if (!body.more) break;
       }
-      toast.success(`Looked at ${total.scanned} booking${total.scanned === 1 ? "" : "s"}: ${total.autoTied} tied automatically, ${total.suggested} with suggestions`);
+      toast.success(`Looked at ${total.scanned} booking${total.scanned === 1 ? "" : "s"} and ${total.chats} booked chat${total.chats === 1 ? "" : "s"}: ${total.autoTied} linked automatically, ${total.suggested} with suggestions`);
     } finally {
       setScanning(false);
       void load();
@@ -90,13 +102,12 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="flex items-center gap-2">
           <h1 className="text-[18px] font-extrabold tracking-tight">Booking matches</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">
-            Which chat each booking came from, so ads get credit for real bookings. Bookings made through a chat&apos;s booking link, and ones where the customer typed the
-            booking&apos;s email, phone or reference in exactly one chat, are tied automatically. Name and social-media-answer matches wait here for a yes or no. Checks
-            run every hour{data?.lastScanAt ? ` (last ${when(data.lastScanAt)})` : ""}.
-          </p>
+          <InfoTip
+            className="text-muted"
+            text={`Links each booking to the chat it came from, so reports and ads get credit for real bookings. Booking-link bookings and a typed email, phone or reference link automatically; the rest wait here. Checks run every hour${data?.lastScanAt ? ` (last ${when(data.lastScanAt)})` : ""}.`}
+          />
         </div>
         {canAct && (
           <div className="flex gap-2">
@@ -115,12 +126,33 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
         )}
       </header>
 
-      {!data ? (
+      {!data || !queues || !tab ? (
         <p className="text-sm text-muted">Loading…</p>
       ) : (
         <>
+          <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
+            {(
+              [
+                ["confirm", "To confirm", data.toConfirm.length, false],
+                ["booked", "Booked, no booking", queues.bookedNoBooking.total, true],
+                ["nochat", "Bookings, no chat", queues.bookingsNoChat.total, true],
+                ["auto", "Auto-linked", null, false],
+              ] as Array<[Tab, string, number | null, boolean]>
+            ).map(([k, label, n, hot]) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={tab === k}
+                onClick={() => setTab(k)}
+                className={cn("-mb-px flex items-center gap-1.5 border-b-2 px-2.5 py-2 text-[12px] font-semibold", tab === k ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink")}
+              >
+                {label}
+                {n !== null && <span className={cn("rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none", hot && n > 0 ? "bg-accent text-accent-ink" : "bg-panel2 text-muted")}>{n}</span>}
+              </button>
+            ))}
+          </div>
+          {tab === "confirm" && (
           <section className="space-y-2">
-            <h2 className="lbl text-ink">To confirm ({data.toConfirm.length})</h2>
             {data.toConfirm.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-line p-6 text-center font-mono text-xs uppercase tracking-wider text-muted">Nothing to confirm right now.</p>
             ) : (
@@ -150,8 +182,12 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
             )}
           </section>
 
+          )}
+          {tab === "booked" && <BookedNoBooking data={queues.bookedNoBooking} canAct={canAct} reload={() => void load()} />}
+          {tab === "nochat" && <BookingsNoChat data={queues.bookingsNoChat} since={queues.since} canAct={canAct} reload={() => void load()} />}
+          {tab === "auto" && (
           <section className="space-y-2">
-            <h2 className="lbl text-ink">Tied automatically, last 30 days ({data.autoTies.length})</h2>
+            <h2 className="lbl text-ink">Last 30 days</h2>
             {data.autoTies.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-line p-6 text-center font-mono text-xs uppercase tracking-wider text-muted">None yet.</p>
             ) : (
@@ -179,6 +215,7 @@ export function MatchesClient({ canAct }: { canAct: boolean }) {
               </div>
             )}
           </section>
+          )}
         </>
       )}
     </>

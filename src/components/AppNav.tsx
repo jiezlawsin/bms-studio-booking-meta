@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -12,6 +13,23 @@ import { ThemeSwitch } from "./ThemeSwitch";
  */
 export function AppNav({ name, canManage, canMarketing, canMatch }: { name: string; canManage: boolean; canMarketing: boolean; canMatch: boolean }) {
   const path = usePathname();
+  // Booking matches badge: booked chats with no booking + bookings with no chat (2 counts, cached 60s).
+  const [toMatch, setToMatch] = useState(0);
+  useEffect(() => {
+    if (!canMatch) return;
+    let live = true;
+    const load = () =>
+      fetch("/api/matches/counts", { cache: path.startsWith("/matches") ? "no-store" : "default" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((c) => live && c && setToMatch(c.bookedNoBooking + c.bookingsNoChat))
+        .catch(() => {});
+    void load();
+    window.addEventListener("matches-changed", load);
+    return () => {
+      live = false;
+      window.removeEventListener("matches-changed", load);
+    };
+  }, [canMatch, path]);
   const main = [
     { href: "/inbox", label: "Inbox", icon: Inbox, show: true },
     { href: "/sla", label: "Reply times", icon: Timer, show: canManage },
@@ -28,6 +46,7 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
 
   const item = ({ href, label, icon: Icon }: (typeof main)[number]) => {
     const on = path.startsWith(href);
+    const badge = href === "/matches" && toMatch > 0 ? toMatch : 0;
     return (
       <Link
         key={href}
@@ -38,8 +57,16 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
           on && "bg-rail-active text-white shadow-[inset_2px_0_0_#f08a3a]"
         )}
       >
-        <Icon className="h-4 w-4 shrink-0" />
+        <span className="relative shrink-0">
+          <Icon className="h-4 w-4" />
+          {badge > 0 && <span className="absolute -right-1.5 -top-1.5 h-2 w-2 rounded-full bg-[#f08a3a] md:hidden" />}
+        </span>
         <span className="hidden md:inline">{label}</span>
+        {badge > 0 && (
+          <span className="ml-auto hidden rounded-full bg-[#f08a3a] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-[#1b0f06] md:inline" title="Booked chats with no booking + bookings with no chat">
+            {badge > 999 ? "999+" : badge}
+          </span>
+        )}
       </Link>
     );
   };

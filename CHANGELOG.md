@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.16.0] — 2026-12-04
+
+Link every booked chat to a booking (design approved by jiez, 4 Dec 2026): older chats marked booked in Business Suite come in, the match finder looks for their booking, and two "to match" lists catch the rest.
+
+- **What Meta exposes** (checked 4 Dec 2026): Page labels are readable per person (`/{PSID}/custom_labels`, Page token) but Meta can't list "everyone with label X", so the import reads each chat's labels. The Business Suite lead stage "Converted" and the inbox Order status are not in any public API: add a Booked label to those chats in Business Suite before importing. Meta's chat history has no ad referral, so old chats count as booked but not per ad.
+- **Import older chats** (Integration health): 7 / 30 / 60 / 90 days (was up to 30); reads every chat's labels in one Graph batch call per 25 threads; labels become tags ("Copy other labels as tags"), and ticked labels mean booked (Booked and Paid by default, jiez). Older than 30 days, only booked chats are imported. New `GET/PUT /api/meta/labels`. A Page admin must have accepted Meta's Page contact terms for labels to load.
+- **Booked marks**: a booked label or staff setting the stage to Booked marks the chat booked (`bookedMark` label / staff). With no booking tied it is "booked, not linked": counted as booked, never given revenue. Removing a booking from a marked chat keeps it booked. "Not booked" clears the mark and stops a re-import from marking it again.
+- **Chat-side match finder** (`src/lib/attribution/booked-match.ts`, unit tested): bookings made from 2 days before the chat to 30 days after, by email, phone, reference or name; one strong clue (typed/linked email or phone, typed reference) links automatically, otherwise up to 3 suggestions. Runs at import, in the hourly match-finder cron (≤25 chats) and on "Check now".
+- **Booking matches** page: tabs To confirm · **Booked, no booking** · **Bookings, no chat** · Auto-linked, with counts and filters; Link, Find a booking / Find a chat search, Not booked, and "Not from a chat" (walk-in, website, referral, other; with Undo). New table `booking_no_chat`. Sidebar badge with the two counts.
+- **Lead panel**: "No booking linked" box on booked chats with no booking (Link booking search, Not booked).
+- **Ads page**: "Booked from chats" section: booked = linked + not linked, linked share, revenue from linked bookings only, bookings still missing a chat.
+- **Retention**: booked and booking-tied chat rows are no longer purged (their messages still are, at 90 days), so conversions stay counted.
+- Migration `20261209090000_booked_chats` (run as meta_app from Terminal).
+
 ## [0.15.0] — 2026-12-04
 
 New vs repeat customers on chats, bookings, Ads and Analytics (design approved by jiez, 4 Dec 2026), and the booking link now opens the booking page.

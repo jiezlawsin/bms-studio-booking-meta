@@ -75,8 +75,8 @@ async function candidatesFor(b: MatchableBooking, handles: string[]): Promise<Ma
   }));
 }
 
-/** Records an automatic tie (undo = Remove in the chat, which stops it coming back). */
-async function autoTie(b: MatchableBooking, conversationId: string, signals: Signal[]): Promise<boolean> {
+/** Records an automatic tie (undo = Remove in the chat, which stops it coming back). Used by both match finders. */
+export async function autoTie(b: MatchableBooking, conversationId: string, signals: Signal[]): Promise<boolean> {
   const conv = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { contactId: true } });
   if (!conv) return false;
   const referrals = await prisma.metaReferral.findMany({ where: { contactId: conv.contactId }, select: { adId: true, receivedAt: true } });

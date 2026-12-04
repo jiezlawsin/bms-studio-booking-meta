@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/require-permission";
 import { runMatchFinder } from "@/lib/attribution/matcher-server";
+import { runBookedChatMatcher } from "@/lib/attribution/booked-chats";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,7 +11,7 @@ export const maxDuration = 60;
 const Body = z.object({ scope: z.enum(["recent", "all"]) });
 
 /**
- * One pass of the match finder (25 bookings). "recent" = last 14 days (what the hourly cron does);
+ * One pass of the match finder (20 bookings, then 10 booked chats with no booking). "recent" = last 14 days (what the hourly cron does);
  * "all" = every booking since the first chat in the inbox, for older bookings. The page calls
  * this again while `more` is true.
  */
@@ -26,5 +27,8 @@ export async function POST(req: NextRequest) {
     // Staff-linked emails/phones also match repeat customers, so start a month before the first chat.
     since = first ? new Date(first.sentAt.getTime() - 30 * 86_400_000) : since;
   }
-  return NextResponse.json(await runMatchFinder(since, 25));
+  const bookings = await runMatchFinder(since, 20);
+  // Then booked chats with no booking that are due a look.
+  const booked = await runBookedChatMatcher(10);
+  return NextResponse.json({ ...bookings, bookedChats: booked.scanned, bookedLinked: booked.linked, more: bookings.more || booked.more });
 }
