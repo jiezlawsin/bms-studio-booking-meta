@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { contactPhotoPath, removeImages } from "@/lib/media-store";
 
 /** jiez, 2 Dec 2026: keep messages and media 90 days. */
 export const RETENTION_DAYS = 90;
@@ -60,14 +59,11 @@ export async function purgeOldData(now = new Date(), maxBatches = 20): Promise<P
     prisma.$executeRaw`DELETE FROM meta.sla_obligations WHERE id IN (
       SELECT id FROM meta.sla_obligations WHERE "openedAt" < ${cutoff} AND "closedAt" IS NOT NULL LIMIT ${BATCH})`,
   );
-  r.contacts = await loop(async () => {
-    const gone = await prisma.$queryRaw<{ id: string; photoPath: string | null }[]>`DELETE FROM meta.contacts WHERE id IN (
+  r.contacts = await loop(() =>
+    prisma.$executeRaw`DELETE FROM meta.contacts WHERE id IN (
       SELECT k.id FROM meta.contacts k
       WHERE k."updatedAt" < ${cutoff} AND NOT EXISTS (SELECT 1 FROM meta.conversations c WHERE c."contactId" = k.id)
-      LIMIT ${BATCH}) RETURNING id, "photoPath"`;
-    // Their stored profile photos go too.
-    await removeImages(gone.filter((g) => g.photoPath).map((g) => contactPhotoPath(g.id)));
-    return gone.length;
-  });
+      LIMIT ${BATCH})`,
+  );
   return r;
 }

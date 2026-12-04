@@ -16,14 +16,14 @@ async function call(url: string, method: string, body?: unknown) {
   return res.ok;
 }
 
-const input = "rounded-md border border-line bg-panel px-2 py-1.5 text-sm outline-none focus:border-muted";
-const primary = "rounded-md bg-ink px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50";
+const input = "rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-stone-500 dark:border-stone-700 dark:bg-stone-900";
+const primary = "rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900";
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (
     <div className="flex flex-wrap gap-1">
       {TAG_COLORS.map((c) => (
-        <button key={c} type="button" onClick={() => onChange(c)} title={c} className={cn("rounded p-0.5", value === c && "ring-2 ring-info")}>
+        <button key={c} type="button" onClick={() => onChange(c)} title={c} className={cn("rounded p-0.5", value === c && "ring-2 ring-stone-500")}>
           <TagChip name={c} color={c} />
         </button>
       ))}
@@ -62,34 +62,34 @@ function TagsSection() {
   }
 
   return (
-    <section className="surface p-4">
-      <h2 className="text-lg font-extrabold tracking-tight">Tags</h2>
-      <p className="mb-3 text-sm text-muted">Labels staff put on conversations. &ldquo;Qualified&rdquo; is built in and used for reports, so it can be recoloured but not renamed or deleted.</p>
+    <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+      <h2 className="font-semibold">Tags</h2>
+      <p className="mb-3 text-sm text-stone-500">Labels staff put on conversations. &ldquo;Qualified&rdquo; is built in and used for reports, so it can be recoloured but not renamed or deleted.</p>
       <form onSubmit={add} className="mb-4 flex flex-wrap items-center gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New tag name" maxLength={40} className={input} />
         <ColorPicker value={color} onChange={setColor} />
         <button disabled={!name.trim()} className={primary}><Plus className="mr-1 inline h-4 w-4" />Add tag</button>
       </form>
       {tags === null ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <p className="text-sm text-stone-500">Loading…</p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-stone-100 dark:divide-stone-800">
           {tags.map((t) =>
             editing?.id === t.id ? (
               <li key={t.id} className="flex flex-wrap items-center gap-2 py-2">
                 <input value={editing.name} disabled={t.isSystem} onChange={(e) => setEditing({ ...editing, name: e.target.value })} maxLength={40} className={input} />
                 <ColorPicker value={editing.color} onChange={(c) => setEditing({ ...editing, color: c })} />
                 <button onClick={save} className={primary}>Save</button>
-                <button onClick={() => setEditing(null)} className="text-sm text-muted underline">Cancel</button>
+                <button onClick={() => setEditing(null)} className="text-sm text-stone-500 underline">Cancel</button>
               </li>
             ) : (
               <li key={t.id} className="flex items-center gap-3 py-2 text-sm">
                 <TagChip name={t.name} color={t.color} className="text-xs" />
-                {t.isSystem && <span className="text-xs text-muted">built in</span>}
-                <span className="ml-auto text-xs text-muted">{t.conversationCount} conversation{t.conversationCount === 1 ? "" : "s"}</span>
-                <button onClick={() => setEditing(t)} title="Edit" className="text-muted hover:text-ink"><Pencil className="h-4 w-4" /></button>
+                {t.isSystem && <span className="text-xs text-stone-400">built in</span>}
+                <span className="ml-auto text-xs text-stone-500">{t.conversationCount} conversation{t.conversationCount === 1 ? "" : "s"}</span>
+                <button onClick={() => setEditing(t)} title="Edit" className="text-stone-500 hover:text-stone-900 dark:hover:text-white"><Pencil className="h-4 w-4" /></button>
                 {!t.isSystem && (
-                  <button onClick={() => remove(t)} title="Delete" className="text-muted hover:text-danger"><Trash2 className="h-4 w-4" /></button>
+                  <button onClick={() => remove(t)} title="Delete" className="text-stone-500 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                 )}
               </li>
             )
@@ -125,21 +125,21 @@ function QuickRepliesSection() {
   }
 
   return (
-    <section className="surface p-4">
+    <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
       <div className="flex items-start gap-2">
         <div>
-          <h2 className="text-lg font-extrabold tracking-tight">Quick replies</h2>
-          <p className="mb-3 text-sm text-muted">
+          <h2 className="font-semibold">Quick replies</h2>
+          <p className="mb-3 text-sm text-stone-500">
             Staff type <code>/</code> and the shortcut in the reply box to insert one. <code>{"{first_name}"}</code> and <code>{"{name}"}</code> are filled with the customer&apos;s name, and <code>{"{booking_link}"}</code> with this chat&apos;s booking link (bookings made through it are tied to the chat automatically).
           </p>
         </div>
         {!form && <button onClick={() => setForm({ ...emptyReply })} className={cn(primary, "ml-auto shrink-0")}><Plus className="mr-1 inline h-4 w-4" />New</button>}
       </div>
       {form && (
-        <form onSubmit={save} className="mb-4 space-y-2 rounded-md bg-panel2 p-3">
+        <form onSubmit={save} className="mb-4 space-y-2 rounded-md bg-stone-50 p-3 dark:bg-stone-900">
           <div className="flex flex-wrap gap-2">
             <label className="flex items-center gap-1 text-sm">
-              <span className="text-muted">/</span>
+              <span className="text-stone-500">/</span>
               <input value={form.shortcut} onChange={(e) => setForm({ ...form, shortcut: e.target.value })} placeholder="rates" maxLength={30} className={cn(input, "w-36")} />
             </label>
             <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title, e.g. Package rates" maxLength={80} className={cn(input, "min-w-0 flex-1")} />
@@ -147,25 +147,25 @@ function QuickRepliesSection() {
           <textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={5} maxLength={2000} placeholder="Hi {first_name}! Our packages…" className={cn(input, "w-full resize-y")} />
           <div className="flex items-center gap-2">
             <button disabled={!form.shortcut.trim() || !form.title.trim() || !form.body.trim()} className={primary}>Save</button>
-            <button type="button" onClick={() => setForm(null)} className="inline-flex items-center gap-1 text-sm text-muted"><X className="h-4 w-4" />Cancel</button>
-            <span className="ml-auto text-xs text-muted">{form.body.length}/2000</span>
+            <button type="button" onClick={() => setForm(null)} className="inline-flex items-center gap-1 text-sm text-stone-500"><X className="h-4 w-4" />Cancel</button>
+            <span className="ml-auto text-xs text-stone-400">{form.body.length}/2000</span>
           </div>
         </form>
       )}
       {rows === null ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <p className="text-sm text-stone-500">Loading…</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted">No quick replies yet.</p>
+        <p className="text-sm text-stone-500">No quick replies yet.</p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-stone-100 dark:divide-stone-800">
           {rows.map((r) => (
             <li key={r.id} className="flex items-start gap-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
-                <div><span className="font-medium">/{r.shortcut}</span> <span className="text-muted">· {r.title}</span></div>
-                <p className="whitespace-pre-wrap text-xs text-muted line-clamp-3">{r.body}</p>
+                <div><span className="font-medium">/{r.shortcut}</span> <span className="text-stone-500">· {r.title}</span></div>
+                <p className="whitespace-pre-wrap text-xs text-stone-500 line-clamp-3">{r.body}</p>
               </div>
-              <button onClick={() => setForm(r)} title="Edit" className="text-muted hover:text-ink"><Pencil className="h-4 w-4" /></button>
-              <button onClick={() => remove(r)} title="Delete" className="text-muted hover:text-danger"><Trash2 className="h-4 w-4" /></button>
+              <button onClick={() => setForm(r)} title="Edit" className="text-stone-500 hover:text-stone-900 dark:hover:text-white"><Pencil className="h-4 w-4" /></button>
+              <button onClick={() => remove(r)} title="Delete" className="text-stone-500 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
             </li>
           ))}
         </ul>
@@ -188,7 +188,7 @@ function SlaSection() {
   useEffect(() => {
     fetch("/api/sla/settings").then((r) => r.json()).then((d: { settings: SlaSettingsRow }) => setS(d.settings)).catch(() => setS(null));
   }, []);
-  if (!s) return <section className="surface p-4 text-sm text-muted">Loading reply targets…</section>;
+  if (!s) return <section className="rounded-lg border border-stone-200 p-4 text-sm text-stone-500 dark:border-stone-800">Loading reply targets…</section>;
 
   const hours = s.chatHours;
   const setDay = (k: DayKey, v: { open: string; close: string } | null) => setS({ ...s, chatHours: { ...(hours ?? allDays(null)), [k]: v } });
@@ -202,9 +202,9 @@ function SlaSection() {
   }
 
   return (
-    <section className="surface p-4">
-      <h2 className="text-lg font-extrabold tracking-tight">Reply targets (SLA)</h2>
-      <p className="mb-3 text-sm text-muted">How fast a customer should get a human reply. The timer only runs during chat hours. Changes apply to new messages; timers already running keep their due time.</p>
+    <section className="rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+      <h2 className="font-semibold">Reply targets (SLA)</h2>
+      <p className="mb-3 text-sm text-stone-500">How fast a customer should get a human reply. The timer only runs during chat hours. Changes apply to new messages; timers already running keep their due time.</p>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <label className="text-sm">First reply within (min)
           <input type="number" min={1} value={s.firstResponseMinutes} onChange={(e) => setS({ ...s, firstResponseMinutes: num(e.target.value) })} className={cn(input, "mt-1 w-full")} />
@@ -218,7 +218,7 @@ function SlaSection() {
       </div>
       <div className="mb-2 flex items-center gap-3 text-sm">
         <span className="font-medium">Chat hours (Manila time)</span>
-        <label className="flex items-center gap-1 text-muted">
+        <label className="flex items-center gap-1 text-stone-600 dark:text-stone-400">
           <input type="checkbox" checked={!hours} onChange={(e) => setS({ ...s, chatHours: e.target.checked ? null : allDays({ open: "09:00", close: "21:00" }) })} />
           24/7
         </label>
@@ -231,7 +231,7 @@ function SlaSection() {
             return (
               <li key={k} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="w-24">{d}</span>
-                <label className="flex items-center gap-1 text-muted">
+                <label className="flex items-center gap-1 text-stone-600 dark:text-stone-400">
                   <input type="checkbox" checked={!!v} onChange={(e) => setDay(k, e.target.checked ? { open: "09:00", close: "21:00" } : null)} />
                   Open
                 </label>
@@ -242,7 +242,7 @@ function SlaSection() {
                     <input type="time" value={v.close === "24:00" ? "23:59" : v.close} onChange={(e) => setDay(k, { ...v, close: e.target.value })} className={input} />
                   </>
                 ) : (
-                  <span className="text-muted">Closed (timer paused)</span>
+                  <span className="text-stone-400">Closed (timer paused)</span>
                 )}
               </li>
             );
@@ -257,7 +257,7 @@ function SlaSection() {
 export function SettingsClient() {
   return (
     <div className="h-full overflow-y-auto"><div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-8">
-      <h1 className="text-[18px] font-extrabold tracking-tight">Inbox settings</h1>
+      <h1 className="text-xl font-semibold">Inbox settings</h1>
       <SlaSection />
       <QuickRepliesSection />
       <TagsSection />

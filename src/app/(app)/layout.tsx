@@ -14,7 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <SessionProvider>
       <div className="flex h-dvh overflow-hidden">
         <AppNav name={session.user.name ?? session.user.email ?? ""} canManage={hasPermission(session, "inbox.manage_settings")} canMarketing={hasPermission(session, "marketing.view")} canMatch={hasPermission(session, "inbox.view_all")} />
-        <main className="min-w-0 flex-1 overflow-hidden bg-bg">{children}</main>
+        <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
       </div>
     </SessionProvider>
   );
