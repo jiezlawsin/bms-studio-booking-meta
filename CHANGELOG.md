@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.16.1] — 2026-12-04
+
+- **Fix:** the lead panel's stage dropdown (and lost-reason dropdown) showed as a black box with unreadable text in dark mode. They sit on the cream card, so they now use the card colours in both themes, and cards render native controls in light colours.
+- Every native dropdown's option list now sets both background and text colour, so no theme/OS combo leaves dark text on a dark list.
+
 ## [0.16.0] — 2026-12-04
 
 Link every booked chat to a booking (design approved by jiez, 4 Dec 2026): older chats marked booked in Business Suite come in, the match finder looks for their booking, and two "to match" lists catch the rest.

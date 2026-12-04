@@ -45,6 +45,17 @@ html.dark {
   background-color: rgb(var(--c-bg));
 }
 
+/* Native dropdown options: always set both colours so no theme/OS combo leaves dark text on a
+   dark list (Chrome on Windows paints options with the select's own colours). */
+select option {
+  background-color: rgb(var(--c-panel));
+  color: rgb(var(--c-ink));
+}
+.ticket select option {
+  background-color: rgb(var(--c-card));
+  color: rgb(var(--c-card-ink));
+}
+
 @layer components {
   /* Small uppercase monospace label (the look's signature). */
   .lbl {
@@ -77,6 +88,11 @@ html.dark {
   }
   html:not(.dark) .ticket {
     border-color: rgb(var(--c-line));
+  }
+  /* Cards are light in both themes, so native controls inside them (select popups, date
+     pickers) must render light too, or dark mode paints them black with dark card text. */
+  .ticket {
+    color-scheme: light;
   }
   .num {
     @apply font-mono tabular-nums tracking-tight;
