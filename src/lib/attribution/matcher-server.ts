@@ -5,6 +5,7 @@ import { decideMatch, MATCH_WINDOW_DAYS, nameTokens, SIGNAL_LABEL, type MatchCan
 import { planAttribution } from "./rules";
 import { SYSTEM_USER_ID } from "./booking-link-server";
 import { applyLeadTrigger } from "@/lib/leads/server";
+import { customerTypeDue } from "@/lib/customers/server";
 
 const DAY = 86_400_000;
 /** Messages typed up to this long after booking still count ("booked! ref ABC123"). */
@@ -101,6 +102,7 @@ async function autoTie(b: MatchableBooking, conversationId: string, signals: Sig
       }),
     ]);
     await applyLeadTrigger(conversationId, { kind: "booking_tied" });
+    await customerTypeDue([conversationId]);
     return true;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return false; // tied meanwhile

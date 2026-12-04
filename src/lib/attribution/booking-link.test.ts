@@ -18,9 +18,10 @@ describe("generateBookingRef", () => {
 });
 
 describe("bookingLinkUrl", () => {
-  it("adds ?c= to the site", () => {
-    expect(bookingLinkUrl("https://www.aninagstudio.ph", "K7M2QX")).toBe("https://www.aninagstudio.ph/?c=K7M2QX");
-    expect(bookingLinkUrl(undefined, "K7M2QX")).toBe("https://www.aninagstudio.ph/?c=K7M2QX");
+  it("sends the customer to /book with ?c=", () => {
+    expect(bookingLinkUrl("https://www.aninagstudio.ph", "K7M2QX")).toBe("https://www.aninagstudio.ph/book?c=K7M2QX");
+    expect(bookingLinkUrl("https://www.aninagstudio.ph/", "K7M2QX")).toBe("https://www.aninagstudio.ph/book?c=K7M2QX");
+    expect(bookingLinkUrl(undefined, "K7M2QX")).toBe("https://www.aninagstudio.ph/book?c=K7M2QX");
     expect(bookingLinkUrl("https://www.aninagstudio.ph/book", "K7M2QX")).toBe("https://www.aninagstudio.ph/book?c=K7M2QX");
   });
 });

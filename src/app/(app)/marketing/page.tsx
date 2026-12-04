@@ -10,6 +10,7 @@ import { SyncButton } from "./SyncButton";
 import { loadFunnel } from "@/lib/attribution/report";
 import { AdImage, AdsTree } from "./AdsTree";
 import { PlatformDot, PlatformSplit, ShareChips } from "./PlatformSplit";
+import { CustomerSplit } from "./CustomerSplit";
 
 export const metadata = { title: "Ads (Meta) · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -107,6 +108,8 @@ export default async function MarketingPage({ searchParams }: { searchParams: { 
         ) : (
           <p className="rounded-xl border border-line bg-panel2 p-2.5 text-xs text-muted">Facebook vs Instagram shows after the next Sync of the last 90 days.</p>
         )}
+
+        <CustomerSplit c={f.customers} spend={r.overall.spend} showSpend={showSpend} est={est} money={money} />
 
         <section className="surface p-4">
           <div className="mb-3 flex flex-wrap items-baseline gap-2">

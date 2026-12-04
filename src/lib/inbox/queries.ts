@@ -23,9 +23,9 @@ export const STATUS_FILTERS = ["open", "pending", "resolved", "all"] as const;
  * Operational quick filters (jiez, 3 Dec 2026). Each works on chats that aren't resolved.
  * reply = customer is waiting for us; overdue = past the reply target (an SLA breach); soon = in
  * the warning window; customer = we replied last, so the reply clock is paused; followup = an
- * automatic or staff follow-up is due.
+ * automatic or staff follow-up is due; repeat = a past customer (booked before this inquiry).
  */
-export const OPS = ["reply", "overdue", "soon", "mine", "unassigned", "hot", "link", "customer", "followup"] as const;
+export const OPS = ["reply", "overdue", "soon", "mine", "unassigned", "hot", "link", "customer", "followup", "repeat"] as const;
 export type Op = (typeof OPS)[number];
 
 export function opWhere(op: Op, userId: string, now: Date): Prisma.ConversationWhereInput {
@@ -49,6 +49,8 @@ export function opWhere(op: Op, userId: string, now: Date): Prisma.ConversationW
       return { ...active, slaDueAt: null, lastStaffReplyAt: { not: null }, leadStage: { notIn: ["booked", "lost"] } };
     case "followup":
       return { ...active, followUpAt: { lte: now } };
+    case "repeat":
+      return { ...active, customerType: "repeat" };
   }
 }
 
@@ -162,6 +164,8 @@ export async function listConversations(session: Session, p: ListParams) {
       leadStageBy: c.leadStageBy,
       leadPriority: c.leadPriority,
       followUpAt: c.followUpAt,
+      customerType: c.customerType,
+      pastBookings: Array.isArray(c.customerPast) ? c.customerPast.length : 0,
       lead: leadSummary(c.leadFields),
       source: sourceLine(refBy.get(c.contactId), adNames),
     })),

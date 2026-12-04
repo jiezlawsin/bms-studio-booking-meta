@@ -7,7 +7,7 @@ import { BellRing, Megaphone } from "lucide-react";
 import { cn, shortTime } from "@/lib/utils";
 import { STAGE_LABEL, type LeadStage } from "@/lib/leads/stages";
 import type { BoardCard } from "@/lib/leads/board";
-import { Avatar, CountUp, PlatformBadge, PriorityBadge } from "../inbox/bits";
+import { Avatar, CountUp, CustomerBadge, PlatformBadge, PriorityBadge } from "../inbox/bits";
 
 type Column = { stage: LeadStage; total: number; cards: BoardCard[] };
 
@@ -45,6 +45,7 @@ function LeadCard({ c, onDragStart, moved }: { c: BoardCard; onDragStart: (id: s
       {c.lead.requests && <div className="mt-0.5 truncate text-[10px] text-card-muted">{c.lead.requests}</div>}
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <PriorityBadge priority={c.priority as never} />
+        <CustomerBadge type={c.customerType} past={c.pastBookings} showNew={c.stage === "booked"} />
         {c.source.kind === "ad" ? (
           <span className="pill max-w-[150px] truncate bg-[#fff1e4] normal-case tracking-normal text-[#a24b0b]" title={c.source.label}>
             {c.source.hasImage && c.source.adId ? (

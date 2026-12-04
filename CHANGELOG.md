@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.15.0] — 2026-12-04
+
+New vs repeat customers on chats, bookings, Ads and Analytics (design approved by jiez, 4 Dec 2026), and the booking link now opens the booking page.
+
+- **Customer type per chat** (`src/lib/customers/customer-type.ts`, unit tested): **Repeat** = a confirmed, completed or no-show booking made before the current inquiry, matched by the linked email/phone, a booking tied to the chat, or an email/phone the customer typed. **New** = known customer with no earlier booking (a first booking from this chat is new). **Repeat?** = the exact two-word name matches a past booking; staff press "Same person" (links that booking's email/phone) or "Not them". Not known yet = no email or phone so far. Staff can mark new / repeat by hand or go back to auto.
+- Refreshed by the existing 10-minute `meta-retry` cron (up to 100 chats a customer wrote in since the last check; existing chats backfill on their own) and right away after staff link a customer or tie/untie a booking. New endpoint `POST /api/inbox/conversations/[id]/customer-type`, audited as a `customer_type` event.
+- **Inbox**: Repeat / Repeat? chip on list rows (replaces "Past booking"), "Repeat" quick filter, "Repeat" in the team bar (today's new chats who booked before).
+- **Lead panel**: customer pill with a menu (Auto · Mark as new · Mark as repeat), past bookings (count, last, lifetime paid) or the name-match prompt.
+- **Leads board**: Repeat chip; booked cards also show New.
+- **Ads page**: "New vs repeat" section (repeat ad chats, new customers, cost per new customer, repeat revenue, share bars for ad chats / booked / revenue, two insights); campaign tree gets Repeat %, New cust. and Cost / new columns. Follows the All / FB / IG filter.
+- **Analytics**: monthly "Ad chats by customer" stacked bars.
+- **Booking link** now opens `https://www.aninagstudio.ph/book?c=CODE` (straight to the booking page, jiez). A base URL with its own path is kept. studio-booking already captures `?c=` on every public page, so no change there.
+- Migration `20261208090000_customer_type` (run as meta_app from Terminal).
+
 ## [0.14.0] — 2026-12-04
 
 Facebook vs Instagram: ad results per placement on the Ads and Analytics pages (design approved by jiez, 4 Dec 2026).

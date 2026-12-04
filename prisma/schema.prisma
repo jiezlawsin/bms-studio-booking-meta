@@ -85,42 +85,51 @@ model MetaContact {
 }
 
 model Conversation {
-  id                    String             @id @default(cuid())
-  platform              MetaPlatform
-  contactId             String
-  status                ConversationStatus @default(open)
+  id                     String             @id @default(cuid())
+  platform               MetaPlatform
+  contactId              String
+  status                 ConversationStatus @default(open)
   // studio-booking users.id (no FK: that table lives in another schema the app may only read)
-  assignedUserId        String?
-  unreadCount           Int                @default(0)
-  lastMessageAt         DateTime
-  lastMessagePreview    String?
-  lastCustomerMessageAt DateTime?
-  lastStaffReplyAt      DateTime?
+  assignedUserId         String?
+  unreadCount            Int                @default(0)
+  lastMessageAt          DateTime
+  lastMessagePreview     String?
+  lastCustomerMessageAt  DateTime?
+  lastStaffReplyAt       DateTime?
   // True for threads pulled in by the go-live backfill: excluded from SLA statistics.
-  isImported            Boolean            @default(false)
+  isImported             Boolean            @default(false)
   // SLA: current cycle number and the open obligation's times (null = nothing waiting for a reply).
   // Copied here so the inbox list can show countdowns and filter without a join.
-  slaCycle              Int                @default(0)
-  slaDueAt              DateTime?
-  slaWarnAt             DateTime?
+  slaCycle               Int                @default(0)
+  slaDueAt               DateTime?
+  slaWarnAt              DateTime?
   // Code for this chat's booking link (?c=CODE), made the first time staff insert the link.
-  bookingRef            String?            @unique
+  bookingRef             String?            @unique
   // Lead stage (src/lib/leads/stages.ts): new | engaged | asked_price | link_sent | booked | quiet | lost.
   // leadStageBy "staff" = picked by hand, so automatic moves leave it alone (except a booking tie).
   // leadMaxRank = furthest funnel step ever reached (0 new .. 4 booked), kept for the funnel.
   // leadPriority hot | warm | cold | null (booked), refreshed on every change and by the hourly job.
-  leadStage             String             @default("new")
-  leadStageBy           String             @default("auto")
-  leadStageAt           DateTime           @default(now())
-  leadMaxRank           Int                @default(0)
-  lostReason            String?
-  leadPriority          String?
+  leadStage              String             @default("new")
+  leadStageBy            String             @default("auto")
+  leadStageAt            DateTime           @default(now())
+  leadMaxRank            Int                @default(0)
+  lostReason             String?
+  leadPriority           String?
   // Lead details + intents + follow-up (src/lib/leads/fields.ts), auto-filled from customer
   // messages and correctable by staff. followUpAt mirrors leadFields.followUp for filtering.
-  leadFields            Json?
-  followUpAt            DateTime?
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
+  leadFields             Json?
+  followUpAt             DateTime?
+  // New vs repeat customer (src/lib/customers/customer-type.ts): new | repeat | maybe | null (not
+  // known yet). customerTypeBy "staff" = set by hand, so refreshes leave it alone. customerPast =
+  // the earlier bookings behind repeat/maybe ({id, at, name, pkg, paid}[], no email/phone).
+  // customerCheckedAt null or older than the last customer message = due for a refresh.
+  customerType           String?
+  customerTypeBy         String             @default("auto")
+  customerPast           Json?
+  customerMaybeDismissed Boolean            @default(false)
+  customerCheckedAt      DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
 
   contact        MetaContact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
   messages       Message[]
@@ -137,6 +146,7 @@ model Conversation {
   @@index([leadStage])
   @@index([leadPriority, lastMessageAt(sort: Desc)])
   @@index([followUpAt])
+  @@index([customerType])
   @@map("conversations")
 }
 

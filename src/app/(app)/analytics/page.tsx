@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { HistorySection } from "./HistorySection";
 import { StageFunnelSection } from "./StageFunnel";
 import { PlatformHistory } from "./PlatformHistory";
+import { CustomerHistory } from "./CustomerHistory";
+import { monthlyAdChatsByCustomer } from "@/lib/customers/history";
 
 export const metadata = { title: "Analytics · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -26,7 +28,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: { 
   const to = new Date();
   const from = new Date(to.getTime() - DAYS[range] * 86_400_000);
   const money = (n: number | null) => (n === null ? "–" : new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: n >= 1000 || n === 0 ? 0 : 2 }).format(n));
-  const [stages, h] = await Promise.all([loadStageFunnel(from, to), loadHistory(hist, (n) => money(n))]);
+  const [stages, h, cust] = await Promise.all([loadStageFunnel(from, to), loadHistory(hist, (n) => money(n)), monthlyAdChatsByCustomer().catch(() => [])]);
   const rate = stepRate(stages.all, "booked");
 
   return (
@@ -51,6 +53,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: { 
         <StageFunnelSection f={stages} periodLabel={ADS_RANGES[range]} />
         <HistorySection h={h} hist={hist} range={range} showSpend={showSpend} money={money} />
         <PlatformHistory h={h} showSpend={showSpend} money={money} />
+        <CustomerHistory rows={cust} currentMonth={h.currentMonth} />
       </div>
     </div>
   );

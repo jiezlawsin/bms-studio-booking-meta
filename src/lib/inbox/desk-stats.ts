@@ -17,6 +17,8 @@ export interface DeskStats {
   /** Today's business numbers (Manila day). Money only for marketing.view. */
   today: {
     leads: number;
+    /** Of today's new chats, past customers (booked before). */
+    repeat: number;
     fromAds: number;
     linksSent: number;
     booked: number;
@@ -35,7 +37,7 @@ export async function loadDeskStats(withMoney: boolean, now = new Date()): Promi
     loadSlaReport("today"),
     loadSlaReport("7d"),
     prisma.slaObligation.count({ where: { closedAt: null, dueAt: { gt: now }, warnAt: { lte: now } } }),
-    prisma.conversation.findMany({ where: { createdAt: { gte: today }, isImported: false }, select: { contactId: true } }),
+    prisma.conversation.findMany({ where: { createdAt: { gte: today }, isImported: false }, select: { contactId: true, customerType: true } }),
     prisma.metaReferral.findMany({ where: { receivedAt: { gte: today }, adId: { not: null } }, select: { contactId: true }, distinct: ["contactId"] }),
     prisma.conversationEvent.count({ where: { createdAt: { gte: today }, type: "stage_changed", after: { path: ["stage"], equals: "link_sent" } } }),
     prisma.bookingAttribution.findMany({ where: { createdAt: { gte: today } }, select: { bookingId: true } }),
@@ -53,6 +55,7 @@ export async function loadDeskStats(withMoney: boolean, now = new Date()): Promi
     },
     today: {
       leads: leads.length,
+      repeat: leads.filter((l) => l.customerType === "repeat").length,
       // New chats today that came from an ad (not returning customers who tapped an ad again).
       fromAds: adContacts.filter((a) => leads.some((l) => l.contactId === a.contactId)).length,
       linksSent,

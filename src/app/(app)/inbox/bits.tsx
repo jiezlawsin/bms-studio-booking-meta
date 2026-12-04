@@ -191,3 +191,31 @@ export function PillSelect<T extends string>({ value, options, onChange, classNa
     </span>
   );
 }
+
+export type CustomerType = "new" | "repeat" | "maybe";
+
+/**
+ * New vs repeat customer chip (src/lib/customers/customer-type.ts). In lists only Repeat and
+ * Repeat? show (showNew adds New, e.g. on booked cards), so the list stays quiet.
+ */
+export function CustomerBadge({ type, past, showNew, className }: { type: string | null | undefined; past?: number; showNew?: boolean; className?: string }) {
+  if (type === "repeat")
+    return (
+      <span className={cn("pill bg-[#e4f3ea] text-[#1d7a4c]", className)} title="Booked with us before this inquiry">
+        Repeat{past && past > 1 ? ` ×${past}` : ""}
+      </span>
+    );
+  if (type === "maybe")
+    return (
+      <span className={cn("pill border border-dashed border-[#1d7a4c] text-[#1d7a4c]", className)} title="Same name as a past booking: confirm in the lead panel">
+        Repeat?
+      </span>
+    );
+  if (type === "new" && showNew)
+    return (
+      <span className={cn("pill bg-accent/15 text-accent", className)} title="First booking with us">
+        New
+      </span>
+    );
+  return null;
+}

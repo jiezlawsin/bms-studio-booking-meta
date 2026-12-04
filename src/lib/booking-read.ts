@@ -317,3 +317,53 @@ export async function listPackageNames(): Promise<string[]> {
   packageCache = { at: Date.now(), names: rows.map((r) => r.name).filter(Boolean) };
   return packageCache.names;
 }
+
+export interface CountedBookingRow {
+  id: string;
+  createdAt: Date;
+  clientName: string | null;
+  clientEmail: string | null;
+  clientPhone: string | null;
+  packageName: string | null;
+  paid: number;
+}
+
+/**
+ * Counted bookings (confirmed / completed / no-show, not archived) by any of these emails, phone
+ * keys (last 10 digits) or lower-cased single-spaced names, with net paid. For new vs repeat
+ * customers; one scan of the bookings view per batch of chats.
+ */
+export async function countedBookingsFor(emails: string[], phones: string[], names: string[]): Promise<CountedBookingRow[]> {
+  if (!emails.length && !phones.length && !names.length) return [];
+  const rows = await prisma.$queryRaw<Array<Omit<CountedBookingRow, "paid"> & { paid: string | null }>>`
+    SELECT b.id, b."createdAt", b."clientName", b."clientEmail", b."clientPhone", b."packageName",
+           (SELECT sum(CASE WHEN p."isRefund" THEN -abs(p.amount) ELSE p.amount END)
+              FROM meta.booking_payments p WHERE p."bookingId" = b.id AND p."isReceived" = true)::text AS paid
+    FROM meta.booking_bookings b
+    WHERE b."isArchived" = false AND b.status::text = ANY(${COUNTED_BOOKING_STATUSES}::text[])
+      AND (lower(trim(b."clientEmail")) = ANY(${emails}::text[])
+        OR right(regexp_replace(b."clientPhone", '\\D', '', 'g'), 10) = ANY(${phones}::text[])
+        OR lower(regexp_replace(trim(b."clientName"), '\\s+', ' ', 'g')) = ANY(${names}::text[]))
+    ORDER BY b."createdAt"
+    LIMIT 2000`;
+  return rows.map((r) => ({ ...r, paid: Math.round(Number(r.paid ?? 0) * 100) / 100 }));
+}
+
+/**
+ * For each booking id: "repeat" when the same customer (email, else last 10 phone digits) had an
+ * earlier counted booking, else "new". One scan of the bookings view; Ads page only.
+ */
+export async function bookingCustomerTypes(ids: string[]): Promise<Map<string, "new" | "repeat">> {
+  if (!ids.length) return new Map();
+  const rows = await prisma.$queryRaw<Array<{ id: string; repeat: boolean }>>`
+    WITH b AS (
+      SELECT id, status, "createdAt",
+             coalesce(nullif(lower(trim("clientEmail")), ''), nullif(right(regexp_replace("clientPhone", '\\D', '', 'g'), 10), ''), id) AS ckey
+      FROM meta.booking_bookings WHERE "isArchived" = false
+    ), mine AS (SELECT id, ckey, "createdAt" FROM b WHERE id = ANY(${ids}::text[]))
+    SELECT m.id, EXISTS (
+      SELECT 1 FROM b WHERE b.ckey = m.ckey AND b.id <> m.id AND b."createdAt" < m."createdAt"
+        AND b.status::text = ANY(${COUNTED_BOOKING_STATUSES}::text[])) AS repeat
+    FROM mine m`;
+  return new Map(rows.map((r) => [r.id, r.repeat ? "repeat" : "new"]));
+}

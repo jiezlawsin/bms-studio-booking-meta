@@ -35,6 +35,10 @@ export interface ListItem {
   leadStageBy: "auto" | "staff";
   leadPriority: LeadPriority | null;
   followUpAt: string | null;
+  /** New vs repeat customer: new | repeat | maybe | null (not known yet). */
+  customerType: "new" | "repeat" | "maybe" | null;
+  /** Earlier bookings behind repeat/maybe. */
+  pastBookings: number;
   /** "Duo · Dec 20 · 4 PM · 2 pax" from the lead details. */
   lead: string | null;
   source: { kind: "ad" | "link" | "organic"; label: string };
@@ -85,6 +89,10 @@ export interface Detail {
     bookingRef: string | null;
     followUpAt: string | null;
     lastStaffReplyAt: string | null;
+    customerType: "new" | "repeat" | "maybe" | null;
+    customerTypeBy: "auto" | "staff";
+    /** Earlier bookings behind repeat/maybe (no email/phone). */
+    customerPast: { id: string; at: string; name: string | null; pkg: string | null; paid: number }[] | null;
     contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; photoPath: string | null; customerEmail: string | null; customerPhone: string | null };
     messages: Message[];
     notes: Note[];
