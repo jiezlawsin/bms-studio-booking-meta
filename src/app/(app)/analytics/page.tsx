@@ -10,6 +10,7 @@ import { stepRate } from "@/lib/leads/funnel";
 import { cn } from "@/lib/utils";
 import { HistorySection } from "./HistorySection";
 import { StageFunnelSection } from "./StageFunnel";
+import { PlatformHistory } from "./PlatformHistory";
 
 export const metadata = { title: "Analytics · ANINAG" };
 export const dynamic = "force-dynamic";
@@ -49,6 +50,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: { 
         </div>
         <StageFunnelSection f={stages} periodLabel={ADS_RANGES[range]} />
         <HistorySection h={h} hist={hist} range={range} showSpend={showSpend} money={money} />
+        <PlatformHistory h={h} showSpend={showSpend} money={money} />
       </div>
     </div>
   );
