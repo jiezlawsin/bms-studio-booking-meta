@@ -26,7 +26,8 @@ after v0.11.0 merged). All later work (v0.13.0 redesign to v0.17.0 weekly digest
   commit, or the redesign is silently dropped.
 - Merge the restore PR and the later dev-v2 → develop PR with **Create a merge commit**, never squash
   or rebase, or git loses the link between the branches.
-- Vercel only builds `dev-v2` as a preview (no crons; production stays `develop`).
+- Vercel (bms-meta) skips preview builds for non-`develop` branches (Ignored Build Step), so `dev-v2`
+  has no preview URL; test v2 work locally. Production and crons stay on `develop`.
 
 ## 1. What we're building
 
