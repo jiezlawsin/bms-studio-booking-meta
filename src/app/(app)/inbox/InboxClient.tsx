@@ -9,7 +9,8 @@ import type { Detail, ListItem, Op, Platform, TagRef } from "./types";
 import { ConversationView } from "./ConversationView";
 import { LeadPanel } from "./LeadPanel";
 import { KpiBar, type DeskStats } from "./KpiBar";
-import { Avatar, CustomerBadge, PlatformBadge, PriorityBadge, SlaChip, StageChip, TagChip, useNow } from "./bits";
+import { Avatar, CustomerBadge, PlatformBadge, PriorityBadge, SlaChip, StageChip, TagChip, useNow, ShootDateChip, VisitChip } from "./bits";
+import { manilaDay } from "@/lib/leads/follow-ups";
 import { LEAD_STAGES, STAGE_LABEL, type LeadStage } from "@/lib/leads/stages";
 
 const STATUS_TABS = [
@@ -30,6 +31,7 @@ const OP_CHIPS: { op: Op; label: string; tone?: "danger" | "accent" }[] = [
   { op: "link", label: "Link sent" },
   { op: "customer", label: "Waiting on customer" },
   { op: "followup", label: "Follow-ups due" },
+  { op: "today", label: "Date today", tone: "accent" },
   { op: "repeat", label: "Repeat" },
 ];
 
@@ -286,6 +288,8 @@ export function InboxClient() {
                     <div className={cn("ml-9 mt-1.5 truncate text-[11.5px]", c.unreadCount > 0 ? "font-medium text-card-ink" : "text-card-muted")}>{c.lastMessagePreview ?? ""}</div>
                     <div className="ml-9 mt-2 flex flex-wrap items-center gap-1.5">
                       <StageChip stage={c.leadStage} byStaff={c.leadStageBy === "staff"} />
+                      {c.leadStage !== "booked" && c.leadStage !== "lost" && <ShootDateChip day={c.prefDate} kind={c.prefDateKind} label={c.prefDateLabel} today={manilaDay(now)} time />}
+                      {c.leadStage !== "booked" && c.leadStage !== "lost" && <VisitChip plan={c.visitPlan} short />}
                       {followDue && (
                         <span className="pill bg-[#fff1e4] text-[#a24b0b]" title="Follow-up due">
                           <BellRing className="mr-1 h-2.5 w-2.5" /> Follow up

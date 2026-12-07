@@ -13,7 +13,7 @@ import {
   type StageTrigger,
 } from "./stages";
 import { buildStageFunnel } from "./funnel";
-import { autoFollowUp, extractLeadFacts, mergeLeadFacts, parseLeadFields, sameFollowUp, type LeadFields } from "./fields";
+import { ASKS_DATE_RE, autoFollowUp, extractLeadFacts, leadColumns, mergeLeadFacts, needsAskedDate, parseLeadFields, sameFollowUp, type LeadFields } from "./fields";
 import { listPackageNames } from "@/lib/booking-read";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -100,7 +100,14 @@ async function clearFollowUpJson(db: Db, conversationId: string) {
 export async function applyLeadFacts(conversationId: string, text: string | null, messageId: string, at: Date, db: Db = prisma): Promise<void> {
   try {
     const packages = await listPackageNames().catch(() => [] as string[]);
-    const x = extractLeadFacts(text, { now: at, packages });
+    // "wala pa po" / "December po" mean a date only right after we asked for one: one small
+    // indexed read, and only for messages that could need it.
+    let askedDate = false;
+    if (needsAskedDate(text)) {
+      const ours = await db.message.findFirst({ where: { conversationId, direction: "outbound", sentAt: { lte: at } }, orderBy: { sentAt: "desc" }, select: { text: true } });
+      askedDate = ASKS_DATE_RE.test(ours?.text ?? "");
+    }
+    const x = extractLeadFacts(text, { now: at, packages, askedDate });
     const row = await db.conversation.findUnique({ where: { id: conversationId }, select: { leadFields: true } });
     if (!row) return;
     const before = parseLeadFields(row.leadFields);
@@ -109,7 +116,7 @@ export async function applyLeadFacts(conversationId: string, text: string | null
     if (next === before) return;
     await db.conversation.update({
       where: { id: conversationId },
-      data: { leadFields: next as unknown as Prisma.InputJsonValue, ...(before.followUp && !next.followUp ? { followUpAt: null } : {}) },
+      data: { leadFields: next as unknown as Prisma.InputJsonValue, ...leadColumns(next), ...(before.followUp && !next.followUp ? { followUpAt: null } : {}) },
     });
   } catch (e) {
     logError("lead details update failed", e, { conversationId });
@@ -120,8 +127,58 @@ export async function applyLeadFacts(conversationId: string, text: string | null
 export async function saveLeadFields(conversationId: string, next: LeadFields): Promise<void> {
   await prisma.conversation.update({
     where: { id: conversationId },
-    data: { leadFields: next as unknown as Prisma.InputJsonValue, followUpAt: next.followUp ? new Date(next.followUp.at) : null },
+    data: { leadFields: next as unknown as Prisma.InputJsonValue, ...leadColumns(next), followUpAt: next.followUp ? new Date(next.followUp.at) : null },
   });
+}
+
+const REREAD_BATCH = 40;
+const REREAD_MESSAGES = 300;
+
+/**
+ * Reads a chat's stored messages again, oldest first, and refills the automatic lead details
+ * (staff values are kept). Used once after the Follow-ups release so older chats get a preferred
+ * date and visit plan. Follow-ups are left as they are.
+ */
+export async function rereadLeadFacts(conversationId: string, packages: string[]): Promise<boolean> {
+  const row = await prisma.conversation.findUnique({ where: { id: conversationId }, select: { leadFields: true } });
+  if (!row) return false;
+  const msgs = await prisma.message.findMany({
+    where: { conversationId, text: { not: null } },
+    orderBy: { sentAt: "desc" },
+    take: REREAD_MESSAGES,
+    select: { id: true, direction: true, text: true, sentAt: true },
+  });
+  const before = parseLeadFields(row.leadFields);
+  let next: LeadFields = before;
+  let askedDate = false;
+  for (const m of msgs.reverse()) {
+    if (m.direction === "outbound") {
+      askedDate = ASKS_DATE_RE.test(m.text ?? "");
+      continue;
+    }
+    next = mergeLeadFacts(next, extractLeadFacts(m.text, { now: m.sentAt, packages, askedDate }), m.sentAt, m.id);
+  }
+  const cols = leadColumns(next);
+  await prisma.conversation.update({ where: { id: conversationId }, data: { ...(next !== before ? { leadFields: next as unknown as Prisma.InputJsonValue } : {}), ...cols } });
+  return next !== before;
+}
+
+/**
+ * One batch of the one-time re-read: open leads (not booked or lost) with a message in the last
+ * `days` days, after `cursor` (a conversation id). Returns the next cursor, or null when done.
+ */
+export async function rereadOpenLeads(days: number, cursor: string | null, now = new Date()): Promise<{ done: number; changed: number; next: string | null }> {
+  const since = new Date(now.getTime() - days * 86_400_000);
+  const rows = await prisma.conversation.findMany({
+    where: { lastMessageAt: { gte: since }, leadStage: { notIn: ["booked", "lost"] }, ...(cursor ? { id: { gt: cursor } } : {}) },
+    orderBy: { id: "asc" },
+    take: REREAD_BATCH,
+    select: { id: true },
+  });
+  const packages = await listPackageNames().catch(() => [] as string[]);
+  let changed = 0;
+  for (const r of rows) if (await rereadLeadFacts(r.id, packages)) changed++;
+  return { done: rows.length, changed, next: rows.length === REREAD_BATCH ? rows[rows.length - 1].id : null };
 }
 
 /**

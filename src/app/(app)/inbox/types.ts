@@ -39,8 +39,13 @@ export interface ListItem {
   customerType: "new" | "repeat" | "maybe" | null;
   /** Earlier bookings behind repeat/maybe. */
   pastBookings: number;
-  /** "Duo · Dec 20 · 4 PM · 2 pax" from the lead details. */
+  /** "Duo · 2 pax" from the lead details (the date has its own chip). */
   lead: string | null;
+  /** Preferred shoot date (yyyy-MM-dd) and its kind (day | week | month | none), visit plan. */
+  prefDate: string | null;
+  prefDateKind: string | null;
+  prefDateLabel: string | null;
+  visitPlan: string | null;
   source: { kind: "ad" | "link" | "organic"; label: string };
 }
 

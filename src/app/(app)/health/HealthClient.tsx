@@ -218,6 +218,48 @@ function ImportHistory() {
   );
 }
 
+/** One-time refill of preferred date, visit plan and the other lead fields from stored messages. */
+function RereadLeads() {
+  const [running, setRunning] = useState(false);
+  const [done, setDone] = useState<{ chats: number; changed: number } | null>(null);
+  async function run() {
+    if (!window.confirm("Re-read open chats from the last 30 days for preferred date, visit plan and lead details? Staff edits are kept. Keep this tab open.")) return;
+    setRunning(true);
+    const total = { chats: 0, changed: 0 };
+    setDone({ ...total });
+    let cursor: string | null = null;
+    try {
+      for (let i = 0; i < 200; i++) {
+        const res: Response = await fetch("/api/leads/reread", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days: 30, cursor }) });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error ?? "Re-read failed");
+        total.chats += body.done ?? 0;
+        total.changed += body.changed ?? 0;
+        setDone({ ...total });
+        if (!body.next) break;
+        cursor = body.next;
+      }
+      toast.success(`Re-read ${total.chats} chats, ${total.changed} updated`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Re-read failed");
+    }
+    setRunning(false);
+  }
+  return (
+    <section className="rounded-xl border border-line bg-panel p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="lbl text-ink">Re-read lead details</h2>
+        <InfoTip className="text-muted" text="Reads the stored messages of open chats (last 30 days) again for preferred date, walk-in or reserve, package and people. Staff edits are kept. Run once after an update to the rules." />
+        {done && <span className="font-mono text-[11px] text-muted">{running ? "Running · " : "Done · "}{done.chats} chats · {done.changed} updated</span>}
+        <button onClick={run} disabled={running} className="btn ml-auto">
+          <RotateCcw className="h-3.5 w-3.5" />
+          {running ? "Reading…" : "Re-read"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export function HealthClient({ connect = null, connectedPage = null, diag }: { connect?: string | null; connectedPage?: string | null; diag?: Diag }) {
   const [data, setData] = useState<Health | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -250,6 +292,7 @@ export function HealthClient({ connect = null, connectedPage = null, diag }: { c
       <h1 className="text-[18px] font-extrabold tracking-tight">Integration health</h1>
       <PageConnection connect={connect} connectedPage={connectedPage} diag={diag} />
       <ImportHistory />
+      <RereadLeads />
       <div className="grid gap-4 md:grid-cols-2">
         <section className={card}>
           <h2 className="mb-2 lbl text-ink">Setup</h2>

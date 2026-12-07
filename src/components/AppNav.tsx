@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Activity, BarChart3, CalendarDays, Columns3, Inbox, Link2, LogOut, Megaphone, Settings, Timer } from "lucide-react";
+import { Activity, BarChart3, BellRing, CalendarDays, Columns3, Inbox, Link2, LogOut, Megaphone, Settings, Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { lastCompleteWeek } from "@/lib/weekly/week";
@@ -31,6 +31,18 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
       window.removeEventListener("matches-changed", load);
     };
   }, [canMatch, path]);
+  // Follow-ups badge: shoot date today or follow-up due, not followed up yet (1 count, cached 60s).
+  const [toFollow, setToFollow] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/leads/follow-ups/count", { cache: path.startsWith("/follow-ups") ? "no-store" : "default" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => live && c && setToFollow(c.count))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [path]);
   // Weekly: "NEW" until this browser has opened the latest complete week (localStorage, no DB).
   const [weeklyNew, setWeeklyNew] = useState(false);
   useEffect(() => {
@@ -50,6 +62,7 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
     { href: "/inbox", label: "Inbox", icon: Inbox, show: true },
     { href: "/sla", label: "Reply times", icon: Timer, show: canManage },
     { href: "/leads", label: "Leads", icon: Columns3, show: true },
+    { href: "/follow-ups", label: "Follow-ups", icon: BellRing, show: true },
     { href: "/marketing", label: "Ads (Meta)", icon: Megaphone, show: canMarketing },
     { href: "/matches", label: "Booking matches", icon: Link2, show: canMatch },
     { href: "/analytics", label: "Analytics", icon: BarChart3, show: canMarketing },
@@ -63,7 +76,7 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
 
   const item = ({ href, label, icon: Icon }: (typeof main)[number]) => {
     const on = path.startsWith(href);
-    const badge = href === "/matches" && toMatch > 0 ? toMatch : 0;
+    const badge = href === "/matches" && toMatch > 0 ? toMatch : href === "/follow-ups" && toFollow > 0 ? toFollow : 0;
     const isNew = href === "/weekly" && weeklyNew;
     return (
       <Link
@@ -81,7 +94,7 @@ export function AppNav({ name, canManage, canMarketing, canMatch }: { name: stri
         </span>
         <span className="hidden md:inline">{label}</span>
         {badge > 0 && (
-          <span className="ml-auto hidden rounded-full bg-[#f08a3a] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-[#1b0f06] md:inline" title="Booked chats with no booking + bookings with no chat">
+          <span className="ml-auto hidden rounded-full bg-[#f08a3a] px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-[#1b0f06] md:inline" title={href === "/follow-ups" ? "To follow up today" : "Booked chats with no booking + bookings with no chat"}>
             {badge > 999 ? "999+" : badge}
           </span>
         )}

@@ -24,6 +24,10 @@ export interface BoardCard {
   waiting: boolean;
   overdue: boolean;
   lead: { package: string | null; date: string | null; people: string | null; requests: string | null };
+  /** Preferred shoot date (yyyy-MM-dd) + kind, and visit plan, for the chips. */
+  prefDate: string | null;
+  prefDateKind: string | null;
+  visitPlan: string | null;
   source: { kind: "ad" | "organic"; label: string; adId: string | null; hasImage: boolean };
 }
 
@@ -44,7 +48,7 @@ export async function loadBoard(session: Session, includeSide: boolean, now = ne
           orderBy: [{ lastMessageAt: "desc" }],
           take: PER_COLUMN,
           select: {
-            id: true, platform: true, leadStage: true, leadStageBy: true, leadPriority: true, customerType: true, customerPast: true, lastMessageAt: true, followUpAt: true, slaDueAt: true, leadFields: true, contactId: true,
+            id: true, platform: true, leadStage: true, leadStageBy: true, leadPriority: true, customerType: true, customerPast: true, lastMessageAt: true, followUpAt: true, slaDueAt: true, leadFields: true, contactId: true, prefDate: true, prefDateKind: true, visitPlan: true,
             contact: { select: { name: true, username: true, photoPath: true, profilePicUrl: true } },
           },
         }),
@@ -85,6 +89,9 @@ export async function loadBoard(session: Session, includeSide: boolean, now = ne
       waiting: !!r.slaDueAt,
       overdue: !!r.slaDueAt && r.slaDueAt <= now,
       lead: { package: f.package?.value || null, date: f.date?.value || null, people: f.people?.value || null, requests: f.requests?.value || null },
+      prefDate: r.prefDate ? r.prefDate.toISOString().slice(0, 10) : null,
+      prefDateKind: r.prefDateKind,
+      visitPlan: r.visitPlan,
       source: ref ? { kind: "ad", label: ad?.name ?? ref.adTitle ?? "Meta ad", adId: ref.adId, hasImage: !!(ad?.imagePath || ad?.thumbnailUrl) } : { kind: "organic", label: "Direct", adId: null, hasImage: false },
     };
   };

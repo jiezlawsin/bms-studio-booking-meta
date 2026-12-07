@@ -7,7 +7,8 @@ import { BellRing, Megaphone } from "lucide-react";
 import { cn, shortTime } from "@/lib/utils";
 import { STAGE_LABEL, type LeadStage } from "@/lib/leads/stages";
 import type { BoardCard } from "@/lib/leads/board";
-import { Avatar, CountUp, CustomerBadge, PlatformBadge, PriorityBadge } from "../inbox/bits";
+import { manilaDay } from "@/lib/leads/follow-ups";
+import { Avatar, CountUp, CustomerBadge, PlatformBadge, PriorityBadge, ShootDateChip, VisitChip } from "../inbox/bits";
 
 type Column = { stage: LeadStage; total: number; cards: BoardCard[] };
 
@@ -23,7 +24,8 @@ const HOW: Record<string, string> = {
 
 function LeadCard({ c, onDragStart, moved }: { c: BoardCard; onDragStart: (id: string) => void; moved: boolean }) {
   const now = new Date();
-  const lead = [c.lead.package, c.lead.date, c.lead.people ? `${c.lead.people} pax` : null].filter(Boolean).join(" · ");
+  const lead = [c.lead.package, c.prefDateKind ? null : c.lead.date, c.lead.people ? `${c.lead.people} pax` : null].filter(Boolean).join(" · ");
+  const open = c.stage !== "booked" && c.stage !== "lost";
   const followDue = c.followUpAt && new Date(c.followUpAt) <= now;
   return (
     <Link
@@ -45,6 +47,8 @@ function LeadCard({ c, onDragStart, moved }: { c: BoardCard; onDragStart: (id: s
       {c.lead.requests && <div className="mt-0.5 truncate text-[10px] text-card-muted">{c.lead.requests}</div>}
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <PriorityBadge priority={c.priority as never} />
+        {open && <ShootDateChip day={c.prefDate} kind={c.prefDateKind} label={c.lead.date} today={manilaDay(now)} />}
+        {open && <VisitChip plan={c.visitPlan} short />}
         <CustomerBadge type={c.customerType} past={c.pastBookings} showNew={c.stage === "booked"} />
         {c.source.kind === "ad" ? (
           <span className="pill max-w-[150px] truncate bg-[#fff1e4] normal-case tracking-normal text-[#a24b0b]" title={c.source.label}>
@@ -124,7 +128,7 @@ export function LeadsBoard() {
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <Link href="/inbox" className="btn">Follow-ups in inbox</Link>
+          <Link href="/follow-ups" className="btn">Follow-ups</Link>
           <button onClick={() => setSide((v) => !v)} className={cn("btn", side && "btn-primary")}>{side ? "Hide" : "Show"} quiet + lost</button>
         </div>
       </div>
