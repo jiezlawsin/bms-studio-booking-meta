@@ -3,11 +3,12 @@ import type { Session } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { contactsWithBookings, listActiveStaff } from "@/lib/booking-read";
 import { parseLeadFields } from "@/lib/leads/fields";
+import { manilaDay } from "@/lib/leads/follow-ups";
 
-/** Short lead line for cards: "Duo · Dec 20 · 4 PM · 2 pax". */
+/** Short lead line for cards: "Duo · 2 pax" (the date shows as its own chip). */
 function leadSummary(raw: unknown): string | null {
   const f = parseLeadFields(raw).fields;
-  const parts = [f.package?.value, f.date?.value, f.people?.value ? `${f.people.value} pax` : null].filter((x) => x && x.trim());
+  const parts = [f.package?.value, f.date?.kind ? null : f.date?.value, f.people?.value ? `${f.people.value} pax` : null].filter((x) => x && x.trim());
   return parts.length ? parts.join(" · ") : null;
 }
 
@@ -23,9 +24,10 @@ export const STATUS_FILTERS = ["open", "pending", "resolved", "all"] as const;
  * Operational quick filters (jiez, 3 Dec 2026). Each works on chats that aren't resolved.
  * reply = customer is waiting for us; overdue = past the reply target (an SLA breach); soon = in
  * the warning window; customer = we replied last, so the reply clock is paused; followup = an
- * automatic or staff follow-up is due; repeat = a past customer (booked before this inquiry).
+ * automatic or staff follow-up is due; repeat = a past customer (booked before this inquiry);
+ * today = preferred shoot date is today and not booked (resolved chats included).
  */
-export const OPS = ["reply", "overdue", "soon", "mine", "unassigned", "hot", "link", "customer", "followup", "repeat"] as const;
+export const OPS = ["reply", "overdue", "soon", "mine", "unassigned", "hot", "link", "customer", "followup", "today", "repeat"] as const;
 export type Op = (typeof OPS)[number];
 
 export function opWhere(op: Op, userId: string, now: Date): Prisma.ConversationWhereInput {
@@ -51,6 +53,8 @@ export function opWhere(op: Op, userId: string, now: Date): Prisma.ConversationW
       return { ...active, followUpAt: { lte: now } };
     case "repeat":
       return { ...active, customerType: "repeat" };
+    case "today":
+      return { prefDateKind: "day", prefDate: new Date(`${manilaDay(now)}T00:00:00Z`), leadStage: { notIn: ["booked", "lost"] } };
   }
 }
 
@@ -167,6 +171,10 @@ export async function listConversations(session: Session, p: ListParams) {
       customerType: c.customerType,
       pastBookings: Array.isArray(c.customerPast) ? c.customerPast.length : 0,
       lead: leadSummary(c.leadFields),
+      prefDate: c.prefDate ? c.prefDate.toISOString().slice(0, 10) : null,
+      prefDateKind: c.prefDateKind,
+      prefDateLabel: parseLeadFields(c.leadFields).fields.date?.value ?? null,
+      visitPlan: c.visitPlan,
       source: sourceLine(refBy.get(c.contactId), adNames),
     })),
     nextCursor: rows.length === 40 ? rows[rows.length - 1].lastMessageAt.toISOString() : null,

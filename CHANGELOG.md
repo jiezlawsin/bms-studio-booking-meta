@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.18.0] — 2026-12-07
+
+Follow-ups: preferred shoot date + walk-in or reserve (design approved by jiez, 7 Dec 2026). Replaces rereading every "Follow up" tag each morning.
+
+- **Preferred date** is now read as an exact day, a week ("next week"), a month ("sa December"; a month alone only after our date question) or **No date yet** ("no specific date", "wala pa po" after we ask "May preferred date na po ba kayo?"). The day is kept as `prefDate` + `prefDateKind` for filtering. Staff typing a date sets the day too. A vaguer answer never wipes a day still to come. "ngayon" alone no longer means today.
+- **Visit** (new lead field): Walk-in / Reserve / Either / Not sure, from the customer's words ("walk in na lang po", "pa reserve po", "pwede walk in or reserve?", "kailangan pa po ba mag reserve?"). Staff messages never set it. Lead panel row: tap to lock, tap again for auto.
+- **Follow-ups page** (`/follow-ups`, sidebar badge): count to follow up today, a 7-day strip with possible walk-ins per day, Later and No date yet tiles; lists Shoot date today, Follow-up due, Date passed not booked (2 days), Coming up; Mine and Walk-ins only filters. Followed up = any staff message that day (no tick). Rows open the chat.
+- Date and visit chips on inbox and Leads board cards; inbox quick filter **Date today**; Leads "Follow-ups" button now opens the page.
+- **Re-read lead details** (Integration health): refills the automatic lead fields of open chats from the last 30 days from stored messages, staff edits kept. Run once after the migration.
+- Migration `20261211090000_follow_ups` (run as meta_app from Terminal).
+
 ## [0.17.0] — 2026-12-04
 
 Weekly insights digest (design approved by jiez, 4 Dec 2026; page only, no email).

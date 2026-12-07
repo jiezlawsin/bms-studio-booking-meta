@@ -219,3 +219,38 @@ export function CustomerBadge({ type, past, showNew, className }: { type: string
     );
   return null;
 }
+
+const VISIT_STYLE: Record<string, [string, string]> = {
+  walkin: ["Walk-in", "bg-[#2f8f5f] text-white"],
+  reserve: ["Reserve", "bg-[#1e7fa0] text-white"],
+  either: ["Walk-in or reserve", "border border-[#2f8f5f] bg-white text-[#1b1513]"],
+  unsure: ["Not sure", "bg-chip text-card-muted"],
+};
+
+/** Walk-in / Reserve / Either chip (nothing when not known). `short` shows "Either". */
+export function VisitChip({ plan, short, className }: { plan: string | null | undefined; short?: boolean; className?: string }) {
+  const s = plan ? VISIT_STYLE[plan] : null;
+  if (!s) return null;
+  return <span className={cn("pill", s[1], className)}>{short && plan === "either" ? "Either" : s[0]}</span>;
+}
+
+const dayDiff = (day: string, today: string) => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Preferred shoot date chip: Today (amber), Tmrw, a weekday within the week, a date later on, red
+ * once passed. `time` adds the time part of the label ("Today · 4 PM").
+ */
+export function ShootDateChip({ day, kind, label, today, time = false, className }: { day: string | null; kind: string | null; label?: string | null; today: string; time?: boolean; className?: string }) {
+  if (!kind) return null;
+  if (kind !== "day" || !day) {
+    const text = kind === "none" ? "No date yet" : (label ?? "").split(" · ")[0] || "—";
+    return <span className={cn("pill bg-chip text-card-muted", className)}>{text}</span>;
+  }
+  const d = dayDiff(day, today);
+  const at = new Date(`${day}T04:00:00Z`);
+  const t = time && label?.includes(" · ") ? ` · ${label.split(" · ").pop()}` : "";
+  const text =
+    d === 0 ? "Today" : d === 1 ? "Tmrw" : d === -1 ? "Yesterday" : d > 1 && d < 7 ? at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : at.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const tone = d === 0 ? "bg-accent text-accent-ink" : d < 0 ? "bg-danger text-white" : d <= 2 ? "bg-[#fdebc8] text-[#8a5a06]" : "bg-chip text-card-ink";
+  return <span className={cn("pill", tone, className)} title={label ?? undefined}>{text}{t}</span>;
+}

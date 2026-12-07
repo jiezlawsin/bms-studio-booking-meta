@@ -6,10 +6,11 @@ import { BellRing, Check, ChevronDown, Copy, ImageOff, Link2, RotateCcw, StickyN
 import { formatInTimeZone } from "date-fns-tz";
 import { cn, formatPeso } from "@/lib/utils";
 import { formatDuration, slaState } from "@/lib/sla/engine";
-import { INTENTS, INTENT_LABEL, LEAD_FIELD_KEYS, LEAD_FIELD_LABEL, type LeadFieldKey } from "@/lib/leads/fields";
+import { INTENTS, INTENT_LABEL, LEAD_FIELD_KEYS, LEAD_FIELD_LABEL, VISIT_LABEL, VISIT_PLANS, visitPlanOf, type LeadFieldKey } from "@/lib/leads/fields";
+import { manilaDay } from "@/lib/leads/follow-ups";
 import { ladderIndex } from "@/lib/inbox/booking-progress";
 import type { Detail } from "./types";
-import { CustomerBadge, PriorityBadge, StageSteps, useNow } from "./bits";
+import { CustomerBadge, PriorityBadge, ShootDateChip, StageSteps, useNow } from "./bits";
 import { BookingHistory, ContactSidebar, StageEditor, TagRow } from "./ContactSidebar";
 
 const TZ = "Asia/Manila";
@@ -157,8 +158,9 @@ function FieldRow({ k, detail, onSaved }: { k: LeadFieldKey; detail: Detail; onS
           placeholder="Type to correct"
         />
       ) : (
-        <span className={cn("truncate text-[12px]", empty ? "text-card-muted opacity-70" : "font-semibold")} title={empty ? undefined : f!.value}>
-          {empty ? "—" : f!.value}
+        <span className={cn("flex min-w-0 items-center gap-1.5 text-[12px]", empty ? "text-card-muted opacity-70" : "font-semibold")} title={empty ? undefined : f!.value}>
+          <span className="truncate">{empty ? "—" : f!.value}</span>
+          {k === "date" && f?.kind === "day" && <ShootDateChip day={f.day ?? null} kind="day" today={manilaDay(new Date())} />}
         </span>
       )}
       {editing && f?.by === "staff" ? (
@@ -175,6 +177,57 @@ function FieldRow({ k, detail, onSaved }: { k: LeadFieldKey; detail: Detail; onS
         </button>
       ) : f?.by === "staff" ? (
         <span title={tip} className="grid h-[18px] w-[18px] cursor-help place-items-center rounded-[5px] bg-accent/15 text-[10px] text-accent">✎</span>
+      ) : (
+        <span />
+      )}
+    </div>
+  );
+}
+
+const VISIT_TONE: Record<string, string> = {
+  walkin: "border-[#2f8f5f] text-[#2f8f5f]",
+  reserve: "border-[#1e7fa0] text-[#1e7fa0]",
+  either: "border-card-muted text-card-ink",
+  unsure: "border-card-muted text-card-muted",
+};
+const VISIT_ON: Record<string, string> = { walkin: "bg-[#2f8f5f] text-white border-[#2f8f5f]", reserve: "bg-[#1e7fa0] text-white border-[#1e7fa0]", either: "bg-card-ink text-card border-card-ink", unsure: "bg-card-ink text-card border-card-ink" };
+
+/** Visit: Walk-in / Reserve / Either / Not sure. Auto from the customer's words; a tap locks it. */
+function VisitRow({ detail, onSaved }: { detail: Detail; onSaved: () => void }) {
+  const { data: session } = useSession();
+  const canEdit = session?.user.permissions.includes("inbox.reply") ?? false;
+  const f = detail.lead.fields.visit;
+  const plan = visitPlanOf(f?.value);
+  const pick = async (p: string) => {
+    const body = f?.by === "staff" && plan === p ? { field: "visit", auto: true } : { field: "visit", value: VISIT_LABEL[p as keyof typeof VISIT_LABEL] };
+    if (await putLead(detail.conversation.id, body)) onSaved();
+  };
+  return (
+    <div className="grid grid-cols-[78px_minmax(0,1fr)_18px] items-center gap-2 border-b border-card-line px-1 py-[6px]">
+      <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-card-muted">{LEAD_FIELD_LABEL.visit}</span>
+      <span className="flex flex-wrap gap-1">
+        {VISIT_PLANS.map((p) => (
+          <button
+            key={p}
+            disabled={!canEdit}
+            onClick={() => void pick(p)}
+            title={f?.by === "staff" && plan === p ? "Back to auto" : undefined}
+            className={cn("pill border bg-transparent transition disabled:cursor-default", plan === p ? VISIT_ON[p] : cn(VISIT_TONE[p], "opacity-60 hover:opacity-100"))}
+          >
+            {VISIT_LABEL[p]}
+          </button>
+        ))}
+      </span>
+      {f?.by === "auto" ? (
+        <button
+          onClick={() => f.messageId && tell("inbox:focus-message", f.messageId)}
+          title={`Auto${f.evidence ? ` · from “${f.evidence.replace(/^…|…$/g, "")}”` : ""}`}
+          className="grid h-[18px] w-[18px] place-items-center rounded-[5px] bg-info/15 font-mono text-[9px] font-bold text-info"
+        >
+          A
+        </button>
+      ) : f?.by === "staff" ? (
+        <span title={`Set by ${f.byName ?? "staff"} · ${t(f.at, "MMM d, h:mm a")}. Tap it again for auto.`} className="grid h-[18px] w-[18px] cursor-help place-items-center rounded-[5px] bg-accent/15 text-[10px] text-accent">✎</span>
       ) : (
         <span />
       )}
@@ -497,7 +550,7 @@ export function LeadPanel({ detail, onChanged, onDeleted }: { detail: Detail; on
   const [stageOpen, setStageOpen] = useState(false);
   const ad = detail.adChain;
   const initials = name.replace(/^@/, "").split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
-  const fields = LEAD_FIELD_KEYS.filter((k) => !(booked && k === "budget"));
+  const fields = LEAD_FIELD_KEYS.filter((k) => !(booked && (k === "budget" || k === "visit")));
 
   const adFold = ad ? (
     <Fold label="Ad source" aside={`${ad.platform === "instagram" ? "IG" : "FB"} · ${ad.adName ?? ad.campaignName ?? "Meta ad"}`} open={!booked}>
@@ -553,7 +606,7 @@ export function LeadPanel({ detail, onChanged, onDeleted }: { detail: Detail; on
         )}
 
         <div className="mt-2.5 border-t border-card-line">
-          {fields.map((k) => <FieldRow key={k} k={k} detail={detail} onSaved={onChanged} />)}
+          {fields.map((k) => (k === "visit" ? <VisitRow key={k} detail={detail} onSaved={onChanged} /> : <FieldRow key={k} k={k} detail={detail} onSaved={onChanged} />))}
         </div>
         <div className="mt-2 flex gap-3 font-mono text-[10px] tracking-[0.03em] text-card-muted">
           <span>Last msg <b className="font-semibold text-card-ink">{c.lastCustomerMessageAt ? t(c.lastCustomerMessageAt, "MMM d, h:mm a") : "—"}</b></span>

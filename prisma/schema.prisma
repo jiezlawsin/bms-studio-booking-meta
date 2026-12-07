@@ -119,6 +119,12 @@ model Conversation {
   // messages and correctable by staff. followUpAt mirrors leadFields.followUp for filtering.
   leadFields             Json?
   followUpAt             DateTime?
+  // Preferred shoot date + visit plan, copied from leadFields (src/lib/leads/fields.ts leadColumns)
+  // for the Follow-ups page. prefDateKind day | week | month | none; visitPlan walkin | reserve |
+  // either | unsure.
+  prefDate               DateTime?          @db.Date
+  prefDateKind           String?
+  visitPlan              String?
   // New vs repeat customer (src/lib/customers/customer-type.ts): new | repeat | maybe | null (not
   // known yet). customerTypeBy "staff" = set by hand, so refreshes leave it alone. customerPast =
   // the earlier bookings behind repeat/maybe ({id, at, name, pkg, paid}[], no email/phone).
@@ -155,6 +161,7 @@ model Conversation {
   @@index([leadStage])
   @@index([leadPriority, lastMessageAt(sort: Desc)])
   @@index([followUpAt])
+  @@index([prefDate])
   @@index([customerType])
   @@index([bookedMark])
   @@map("conversations")
