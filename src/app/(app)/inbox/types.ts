@@ -72,7 +72,7 @@ export interface Detail {
     leadStageAt: string;
     leadPriority: LeadPriority | null;
     lostReason: string | null;
-    contact: { id: string; platformUserId: string; name: string | null; username: string | null; profilePicUrl: string | null; customerEmail: string | null; customerPhone: string | null };
+    contact: { id: string; platformUserId: string | null; name: string | null; username: string | null; profilePicUrl: string | null; customerEmail: string | null; customerPhone: string | null };
     messages: Message[];
     notes: Note[];
     tags: TagRef[];

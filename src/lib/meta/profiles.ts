@@ -9,7 +9,7 @@ import { graphRequest } from "./graph-client";
  */
 export async function refreshContactProfile(contactId: string): Promise<void> {
   const contact = await prisma.metaContact.findUnique({ where: { id: contactId } });
-  if (!contact || contact.profileFetchedAt) return;
+  if (!contact || !contact.platformUserId || contact.profileFetchedAt) return;
   try {
     if (contact.platform === "messenger") {
       const { data } = await graphRequest<{ first_name?: string; last_name?: string; profile_pic?: string }>(contact.platformUserId, {
