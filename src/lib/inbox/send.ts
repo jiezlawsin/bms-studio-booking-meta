@@ -90,6 +90,10 @@ export async function attemptSend(messageId: string): Promise<"sent" | "queued" 
     await markFailed(m.id, attempts, "window_closed", "The 7-day reply window closed before this could be sent");
     return "failed";
   }
+  if (!c.contact.platformUserId) {
+    await markFailed(m.id, attempts, "no_recipient", "This chat has no Meta customer id to send to");
+    return "failed";
+  }
   const accountId = c.platform === "instagram" ? metaConfig.igAccountId() : metaConfig.pageId();
 
   try {

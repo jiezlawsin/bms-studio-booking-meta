@@ -63,7 +63,9 @@ enum WebhookEventStatus {
 model MetaContact {
   id               String       @id @default(cuid())
   platform         MetaPlatform
-  platformUserId   String // PSID (Messenger) or IGSID (Instagram)
+  // PSID (Messenger) or IGSID (Instagram). Null for leads the studio app's side panel adds by hand
+  // (no Meta id): those stay out of this inbox, see visibilityWhere().
+  platformUserId   String?
   name             String?
   username         String? // Instagram handle
   profilePicUrl    String?

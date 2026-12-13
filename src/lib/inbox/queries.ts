@@ -7,9 +7,12 @@ export const STATUS_FILTERS = ["open", "pending", "resolved", "all"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
 
 /** Staff without inbox.view_all see conversations assigned to them plus unassigned ones. */
+/** Chats with a Meta customer id. Leads added by hand in the studio app's side panel have none, can't be replied to here, and stay out of the inbox. */
+const META_CHAT: Prisma.ConversationWhereInput = { contact: { platformUserId: { not: null } } };
+
 export function visibilityWhere(session: Session): Prisma.ConversationWhereInput {
-  if (session.user.permissions.includes("inbox.view_all")) return {};
-  return { OR: [{ assignedUserId: session.user.id }, { assignedUserId: null }] };
+  if (session.user.permissions.includes("inbox.view_all")) return META_CHAT;
+  return { AND: [META_CHAT, { OR: [{ assignedUserId: session.user.id }, { assignedUserId: null }] }] };
 }
 
 export interface ListParams {

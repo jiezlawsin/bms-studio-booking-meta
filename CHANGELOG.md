@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.2] — 2026-12-13
+
+Fix: some chats showed "Couldn't load this conversation" (seen by the Meta App Review testers).
+
+- Cause: the studio app's side panel now saves its leads in this app's tables (studio-booking
+  migration `20261216000000_panel_leads_meta`). Those leads have no Meta customer id
+  (`contacts.platformUserId` is null, the migration made the column nullable), and this version
+  expected one, so opening them failed.
+- Panel leads are now left out of the inbox list and chat view (they can't be replied to here).
+  Real Messenger/Instagram chats are unchanged. Sending and profile fetch skip a contact with no id.
+- No migration. The schema now matches the column as it is in the dev DB.
+
 ## [0.12.1] — 2026-12-04
 
 Meta App Review: `develop` is back on the v0.12.0 code so inbox-dev matches the round 1 screencast.
